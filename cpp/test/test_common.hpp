@@ -83,6 +83,7 @@ inline const char* tokenName(TokenType t) {
     case TokenType::Argc:     return "Argc";
     case TokenType::Export:   return "Export";
     case TokenType::Custom:   return "Custom";
+    case TokenType::Dot:      return "Dot";
   }
   return "?";
 }
@@ -213,6 +214,7 @@ inline const char* nodeName(AST::NodeType t) {
     case AST::NodeType::CallExpr:           return "CallExpr";
     case AST::NodeType::AtExpr:             return "AtExpr";
     case AST::NodeType::CustomOpcodeExpr:   return "CustomOpcodeExpr";
+    case AST::NodeType::MemberExpr:         return "MemberExpr";
   }
   return "?";
 }
@@ -301,6 +303,11 @@ inline std::string shapeExpr(const AST::Expr* e) {
       std::string d = "Custom(" + escUtf8(c->opcodeName);
       for (const auto& a : c->args) d += "; " + shapeExpr(a.get());
       return d + ")";
+    }
+    case NodeType::MemberExpr: {
+      auto* m = static_cast<const AST::MemberExpr*>(e);
+      return "Member(" + shapeExpr(m->container.get()) + "; " +
+             escUtf8(m->name) + ")";
     }
     default:
       return std::string("?") + nodeName(e->type);

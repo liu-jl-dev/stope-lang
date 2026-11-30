@@ -19,7 +19,10 @@ class Lexer {
       return token
     }
     const c = this.input[0]
-    if (isDigit(c) || c == '.') { // 数字字面量
+    if (c == '.' && (this.input.length <= 1 || !isDigit(this.input[1]))) { // . 取成员
+      token.type = TokenType.Dot
+      this.consume(1)
+    } else if (isDigit(c) || c == '.') { // 数字字面量
       this.scanNumber(token)
       this.parseNumber(token)
       this.getNumberValue(token)
@@ -79,6 +82,7 @@ class Lexer {
     const m = re.exec(this.input)
     return this.matchAndConsume(re, m ? m[0] : this.input.slice(0, 2))
   }
+  consume(n) { this.input = this.input.slice(n) }
   matchAndConsume(re, fallback) {
     const m = re.exec(this.input)
     const text = m ? m[0] : fallback

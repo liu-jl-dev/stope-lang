@@ -110,6 +110,7 @@ struct Parser {
                                       int depth);
   static AST::Expr* parseCallExpr(Parser& p, AST::Expr* calle, int depth);
   static AST::Expr* parseAtExpr(Parser& p, AST::Expr* container, int depth);
+  static AST::Expr* parseMemberExpr(Parser& p, AST::Expr* container, int depth);
 
   static const std::map<TokenType, PrefixParseFn> prefixParseFns;
   static const std::map<TokenType, InfixParseFn> infixParseFns;

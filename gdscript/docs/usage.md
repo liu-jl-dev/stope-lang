@@ -53,7 +53,7 @@ print(lexer.errors)		# [] 表示没有词法错误
 
 | 字段 | 说明 |
 | --- | --- |
-| `type: int` | `Stope.Lexer.Token.Type`，共 47 项（`Invalid` … `Custom`） |
+| `type: int` | `Stope.Lexer.Token.Type`，共 48 项（`Invalid` … `Dot`） |
 | `line: int` | 起始行号 |
 | `literal: String` | 原文切片。**只有** String / BinArr / 数字 / 标识符有值，标点没有 |
 | `parsed: String` | 规范形式：数字去掉 `_`、标识符拼好 `:`、字符串**转义之后**的文本 |

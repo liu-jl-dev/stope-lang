@@ -51,6 +51,7 @@ TokenType[TokenType["Argc"] = 44] = "Argc"         // argc
 TokenType[TokenType["Export"] = 45] = "Export"     // export
 TokenType[TokenType["Custom"] = 46] = "Custom"     // 自定义指令
 TokenType[TokenType["Defer"] = 47] = "Defer"       // defer
+TokenType[TokenType["Dot"] = 48] = "Dot"             // . 取成员（a.m）
 
 Object.freeze(TokenType)
 

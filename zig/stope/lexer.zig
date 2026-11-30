@@ -72,7 +72,10 @@ pub const Lexer = struct {
         var t = Token{ .line = self.line, .typ = .Eof };
         if (self.input.len == 0) return t;
         const c = self.input[0];
-        if (isDigit(c) or c == '.') {
+        if (c == '.' and (self.input.len <= 1 or !isDigit(self.input[1]))) {
+            t.typ = .Dot;
+            self.input = self.input[1..];
+        } else if (isDigit(c) or c == '.') {
             try self.scanNumber(&t);
         } else if (isIdentBegin(c)) {
             try self.scanIdent(&t);

@@ -159,7 +159,11 @@ function Lexer:next_token(custom)
         return tk
     end
     local c = string.byte(self.input, 1)
-    if is_digit(c) or c == 46 then -- 46 = '.'
+    local nxt = string.byte(self.input, 2)
+    if c == 46 and (nxt == nil or not is_digit(nxt)) then -- . 取成员
+        tk.type = T.Dot
+        self.input = self.input:sub(2)
+    elseif is_digit(c) or c == 46 then -- 46 = '.'
         self:scan_number(tk)
     elseif is_ident_begin(c) then
         self:scan_ident(tk)

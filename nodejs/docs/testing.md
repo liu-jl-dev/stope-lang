@@ -137,7 +137,7 @@ GD 是 `test_util.gd` 的 `dump_program`，C# 是 `Data.DumpProgram`，本实现
 [`lexer-test-plan.md`](lexer-test-plan.md) §3。
 
 这是历史形成的：那时还没有 `golden_lex.txt`，而 GD（588 条）与 C#（588 条）后来都改成了
-读那份数据。**所以 `golden_lex.txt` 的 147 条在本实现里没被跑** —— 想接上去的话，
+读那份数据。**所以 `golden_lex.txt` 的 153 条在本实现里没被跑** —— 想接上去的话，
 照 `parser.test.js` 的写法加一个 `describe` 即可，但要留意三件事：
 
 1. `golden_lex.txt` 的 `TOKS` / `LEXEMES` / `ERRS` **不做二次转义**（`unescapeValues: false`）；
@@ -208,7 +208,7 @@ VM 不是标准，错误串前缀各实现自定（nodejs 是 `<i>: msg`，GD �
 
 **没有覆盖的**：
 
-- **`golden_lex.txt` 的 147 条**（§3.2）；
+- **`golden_lex.txt` 的 153 条**（§3.2）；
 - **指令表查重**（GD 侧 `test_compiler.gd` 的 `_check_dup` 锁了 `addCustomOpcode`
   遇同名返回 `DuplicateWithBuiltinOpcode` 且不插入，本实现没有对应用例）；
 - **执行器的全指令覆盖**（只覆盖了容易出错的语义，不是每条 opcode 都有对拍用例）；

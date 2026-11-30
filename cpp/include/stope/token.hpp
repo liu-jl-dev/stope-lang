@@ -56,7 +56,8 @@ enum class TokenType {
   Argc,    // argc
   Export,  // export
   Custom,  // 自定义指令
-};  // 共 48 个
+  Dot,     // . 取成员（a.m）
+};  // 共 49 个
 
 union NumberValue {
   long long integer;

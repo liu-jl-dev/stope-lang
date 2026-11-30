@@ -63,6 +63,18 @@ python tools/check_version.py 0.2.0    # 发版前预检：与期望值比较
 - **Zig 实现（`zig/`）**：第九份实现，Zig 0.17+、零第三方依赖。词法 / 语法 / 常量折叠 /
   编译器 / 反汇编 / STML / BasicVM 全部对齐 golden，`zig build test` 3179 断言全绿；
   demo ×4 可运行。参考实现，不属第二套标准。
+- **`.` 取成员语法糖（编译降级，仅 C++）**：`a.m` 按编译设置降级为 `a["m"]`（默认）或
+  `__obj:at:m[a]`（前缀由 `MemberAccessConfig` 提供、默认 `__obj:at:`）；与对象模型
+  无关，宿主自行解释产出的标识符。新增 `MemberExpr` 中性 AST 节点与 `Dot` token，
+  Compiler 负责两种降级，产物逐字节对齐手写形式。`demo07` 只编译 + 反汇编展示
+  两种产物（设计见 open-questions.md OQ-11）。其余九份只同步词法层（见下条），
+  Parser/Compiler 的 `.` 降级仍是 C++ 独有。
+- **词法规则收紧：`.` 后非数字一律 `Dot` token（十份同步）**：此前 `.5` / `._5` 走
+  小数、单独 `.` / `.e5` / `._` 报 `invalid float.`。现改为以 `.` 开头的小数必须
+  紧跟数字（`.5` 保留），其余出 `Dot`；数字开头的小数（`1.`、`1..2`）不受影响。
+  十份 Lexer 与 `TokenType`（追加 `Dot`）同步，共享 `golden_lex.txt` 的
+  LEX-N-F-09/F-10A/F-10B 三条反转（`Invalid` → `Dot`）。此规则去掉了 Lexer 的
+  词法状态，并让 `_` 开头的成员名可用。跨实现契约见 lexer-test-plan.md。
 
 ### 修复
 

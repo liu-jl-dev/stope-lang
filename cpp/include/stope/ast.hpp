@@ -41,6 +41,7 @@ enum class NodeType {
   CallExpr,
   AtExpr,
   CustomOpcodeExpr,
+  MemberExpr,
 };
 
 struct Node {
@@ -195,6 +196,14 @@ struct CustomOpcodeExpr : Expr {
   std::u16string opcodeName;
   std::vector<std::unique_ptr<Expr>> args;
   CustomOpcodeExpr() { type = NodeType::CustomOpcodeExpr; }
+};
+// member_expr : expr "." ident
+// 中性节点：只记语法事实（谁的哪个成员），降级时机留给 Compiler。
+// 两种产物 container/key 顺序相反，故不复用 AtExpr——见 OQ-11。
+struct MemberExpr : Expr {
+  std::unique_ptr<Expr> container;
+  std::u16string name;
+  MemberExpr() { type = NodeType::MemberExpr; }
 };
 
 }  // namespace Stope::AST

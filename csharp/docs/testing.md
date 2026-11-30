@@ -47,7 +47,7 @@ npm test --prefix nodejs
 ### 当前结果（2026-10-30）
 
 ```
-[1/7] 词法（golden_lex.txt）                    588 条
+[1/7] 词法（golden_lex.txt）                    612 条
 [2/7] 二进制数组 + 常量折叠（golden_binarr.txt）   87 条
 [3/7] 语法 + 编译器（golden.txt）               1810 条
 [4/7] 嵌套深度上限                                21 条

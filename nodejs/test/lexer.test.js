@@ -154,11 +154,10 @@ describe('T4 浮点 (LEX-N-F)', () => {
     expectErrCount(r, 4, 'F-06')
     expectErrHas(r, 'invalid float.', 'F-06')
   })
-  test('F-07 非法浮点', () => {
+  test('F-07 点号后非数字一律 Dot（2026-11-30 规则简化）', () => {
     const r = lexAll('. .e5 ._')
-    expectCount(r, 4, 'F-07')
-    for (let i = 0; i < 3; ++i) expectType(r, i, TokenType.Invalid, 'F-07')
-    expectErrCount(r, 3, 'F-07')
+    expectSeq(r, 'Dot Dot Ident Dot Ident Eof', 'F-07')
+    expectErrCount(r, 0, 'F-07')
   })
   test('F-08 小数部分以 _ 结尾：当前仍接受（C++ D-7 未修）', () => {
     expectDbl(lexAll('1._'), 0, 1.0, 'F-08-current')
@@ -455,7 +454,7 @@ describe('T11 错误处理与恢复 (LEX-E)', () => {
       ['"abc', 'unclosed string literal.'],
       ["'abc", 'unclosed binary array.'],
       ['9223372036854775808', 'invalid integer.'],
-      ['.', 'invalid float.'],
+      ['1e', 'invalid float.'],  // 原为 '.'；规则简化后单独 . 出 Dot，改用 1e 覆盖该文案
       ['a:', 'unclosed identifier.'],
       ['"a\\qb"', 'invalid escape character.'],
     ]

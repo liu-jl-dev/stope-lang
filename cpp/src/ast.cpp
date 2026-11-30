@@ -26,6 +26,7 @@ const std::map<TokenType, OpPrecedence>& binopPrecMap() {
 
       {TokenType::LParen, OpPrecedence::Paren},
       {TokenType::LBrack, OpPrecedence::Paren},
+      {TokenType::Dot, OpPrecedence::Paren},  // a.m 是 postfix，与 Call/At 同级
   };
   return map;
 }

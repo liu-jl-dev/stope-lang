@@ -71,7 +71,7 @@ C++ 没有对应物（那边直接写 `int64_t` 与 `double`）；这些东西�
 
 | 成员 | 说明 |
 | --- | --- |
-| `TokenType` | `IntEnum`，0..46，编号与 C++ 的 `stope::TokenType` 逐项相同。⚠ 两个成员叫 `True_` / `False_`（`True`/`False` 是 Python 关键字），打印一律走 `type_name` |
+| `TokenType` | `IntEnum`，0..48，编号与 C++ 的 `stope::TokenType` 逐项相同。⚠ 两个成员叫 `True_` / `False_`（`True`/`False` 是 Python 关键字），打印一律走 `type_name` |
 | `type_name(t)` | 编号 → 名字（`True_` 会打成 `True`） |
 | `Token` | `__slots__ = ("line", "type", "lexeme", "parsed", "value")`。`value` 对整数是 `int`（已 int64 回绕）、浮点是 `float`、字符串是 `str`、二进制数组是 `bytes` |
 

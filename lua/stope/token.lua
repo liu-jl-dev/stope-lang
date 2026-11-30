@@ -1,6 +1,6 @@
 -- token.lua —— 词法单元类型与 Token。
 --
--- 编号与 C++ 的 stope::TokenType 逐项相同（0..47），不要重排。
+-- 编号与 C++ 的 stope::TokenType 逐项相同（0..48），不要重排。
 
 local token = {}
 
@@ -12,6 +12,7 @@ token.TokenType = {
     Not = 29, And = 30, Or = 31, If = 32, Elif = 33, Else = 34, Let = 35,
     Return = 36, While = 37, Break = 38, Continue = 39, Defer = 40, Null = 41,
     False_ = 42, True_ = 43, Args = 44, Argc = 45, Export = 46, Custom = 47,
+    Dot = 48,
 }
 local T = token.TokenType
 
@@ -22,7 +23,7 @@ token.TOKEN_TYPE_NAMES = {
     "RBrace", "Assign", "Add", "Sub", "Mul", "Div", "IDiv", "Mod", "Pow",
     "EQ", "NE", "LT", "LE", "GT", "GE", "Not", "And", "Or", "If", "Elif",
     "Else", "Let", "Return", "While", "Break", "Continue", "Defer", "Null",
-    "False", "True", "Args", "Argc", "Export", "Custom",
+    "False", "True", "Args", "Argc", "Export", "Custom", "Dot",
 }
 
 function token.type_name(t)

@@ -38,7 +38,7 @@
 | 文件 | 职责 | 备注 |
 | --- | --- | --- |
 | `cpp/include/stope/lexer.hpp` | 源码（`u16string_view`）→ Token 流 | 含关键字表、转义表、扫描数字/字符串/二进制数组 |
-| `cpp/include/stope/token.hpp` | `TokenType`（47 个）、`Token`、`NumberValue` | — |
+| `cpp/include/stope/token.hpp` | `TokenType`（49 个，含 Dot）、`Token`、`NumberValue` | — |
 | `cpp/include/stope/common.hpp` | `OpPrecedence` 枚举、`Result` 枚举 | 优先级数值在此 |
 | `cpp/include/stope/parser.hpp` | Token 流 → AST（Pratt / 递归下降） | 含全部 prefix/infix 分发表 |
 | `cpp/include/stope/ast.hpp` | `NodeType`（28 个）与各节点结构 | header-only，节点不可拷贝 |
@@ -575,7 +575,7 @@ y = 7
 | --- | --- | --- |
 | 120 | `unknown token. ` | `&`、`|` 单独出现、`@` |
 | 297 | `invalid integer. ` | `0b2`（`0b` 部分）、超大整数 |
-| 309 | `invalid float. ` | `1e`、`1e+`、单独的 `.` |
+| 309 | `invalid float. ` | `1e`、`1e+`、`.5e`（单独 `.` 自 2026-11-30 起出 Dot，不再报此错） |
 | 326 | `unclosed binary array. ` | `'x 41` |
 | 341 / 347 | `unclosed string literal. ` | `"abc`、字符串内换行 |
 | 377 / 383 | `invalid escape character. ` | `"\q"`（并**停止处理余下内容**，字面量被截断） |

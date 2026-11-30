@@ -767,6 +767,29 @@ void Compiler::onVisitAtExpr(AST::AtExpr* e) {
   stackSize.dec(static_cast<int>(e->keyExprs.size()));
 }
 
+void Compiler::onVisitMemberExpr(AST::MemberExpr* e) {
+  // 两种降级都委托给已有的 At 编译路径，只决定「谁在 container 位、谁在 key 位」：
+  //   Subscript：At(a, "m")        ←→ 手写 a["m"]
+  //   Prefix   ：At(prefix+m, a)   ←→ 手写 __obj:at:m[a]
+  // 用栈上的临时节点走 Visit()，不消费 e 的子节点（defer 载荷会重编译同一棵树）。
+  if (memberAccess.mode == MemberAccessConfig::Mode::Subscript) {
+    AST::StringExpr key;
+    key.line = e->line;
+    key.value = e->name;
+    Visit(e->container.get());
+    Visit(&key);
+  } else {
+    AST::IdentExpr container;
+    container.line = e->line;
+    container.ident = memberAccess.prefix + e->name;
+    Visit(&container);
+    Visit(e->container.get());
+  }
+  emitOp(Opcode::At);
+  emitIndex(1);
+  stackSize.dec();  // container + 1 key 换成 1 个结果
+}
+
 void Compiler::onVisitCustomOpcodeExpr(AST::CustomOpcodeExpr* e) {
   if (customOpcodeConfig == nullptr ||
       customOpcodeConfig->opcodes.find(e->opcodeName) ==

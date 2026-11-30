@@ -1,4 +1,4 @@
-//! 词法单元类型与 Token。编号与 C++ 的 stope::TokenType 逐项相同（0..47），不要重排。
+//! 词法单元类型与 Token。编号与 C++ 的 stope::TokenType 逐项相同（0..48），不要重排。
 //! 参照 go/token.go；对外打印一律走 typeName（True/False 去掉关键字冲突）。
 
 pub const TokenType = enum(u8) {
@@ -50,6 +50,7 @@ pub const TokenType = enum(u8) {
     Argc,
     Export,
     Custom,
+    Dot,
 };
 
 const type_names = [_][]const u8{
@@ -58,7 +59,7 @@ const type_names = [_][]const u8{
     "RBrace", "Assign", "Add", "Sub", "Mul", "Div", "IDiv", "Mod", "Pow",
     "EQ", "NE", "LT", "LE", "GT", "GE", "Not", "And", "Or", "If", "Elif",
     "Else", "Let", "Return", "While", "Break", "Continue", "Defer", "Null",
-    "False", "True", "Args", "Argc", "Export", "Custom",
+    "False", "True", "Args", "Argc", "Export", "Custom", "Dot",
 };
 
 pub fn typeName(t: TokenType) []const u8 {

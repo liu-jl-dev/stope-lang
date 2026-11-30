@@ -34,7 +34,7 @@ public enum Result { Success = 0, Error = 1, UnknownError = 2, DuplicateWithBuil
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | `Line` | `int` | 行号 |
-| `Type` | `TokenType` | 47 项，值与 C++ 的 `TokenType` 一致 |
+| `Type` | `TokenType` | 48 项，值与 C++ 的 `TokenType` 一致 |
 | `Lexeme` | `string` | 原文。标识符保留 `:` 两侧的空白与注释 |
 | `Parsed` | `string` | 「建节点用」的形式：数字去掉 `_`、字符串去掉转义、标识符拼成不含空白的 `a:b` |
 | `Value` | `object?` | 仅 `Integer`（`long`）与 `Float`（`double`）有值 |

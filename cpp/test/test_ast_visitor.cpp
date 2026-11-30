@@ -142,6 +142,10 @@ struct Tracer : ASTVisitor {
     mark("CustomOpcodeExpr");
     ASTVisitor::onVisitCustomOpcodeExpr(e);
   }
+  void onVisitMemberExpr(AST::MemberExpr* e) override {
+    mark("MemberExpr");
+    ASTVisitor::onVisitMemberExpr(e);
+  }
 };
 
 // ---------- 公共 OnlyIdent 之类的小 Visitor ----------
@@ -224,6 +228,7 @@ void runAstVisitorTests() {
         // call / at：callee / container 先，参数后
         {"V-02-16", u"f(1);", "Prog ExprStmt CallExpr IdentExpr IntExpr"},
         {"V-02-17", u"a[1];", "Prog ExprStmt AtExpr IdentExpr IntExpr"},
+        {"V-02-17a", u"a.m;", "Prog ExprStmt MemberExpr IdentExpr"},
         // assign 本身就是一个 Stmt（不是被 ExprStmt 包着的表达式）
         {"V-02-18", u"a = 1;", "Prog AssignStmt IdentExpr IntExpr"},
         {"V-02-19", u"return 1, a;", "Prog ReturnStmt IntExpr IdentExpr"},
@@ -325,9 +330,10 @@ void runAstVisitorTests() {
         {15,"NullExpr"},{16,"BoolExpr"},{17,"IntExpr"},{18,"FloatExpr"},{19,"BinArrExpr"},
         {20,"StringExpr"},{21,"IdentExpr"},{22,"ArgcExpr"},{23,"ArgsExpr"},{24,"UnaryOpExpr"},
         {25,"BinaryOpExpr"},{26,"CallExpr"},{27,"AtExpr"},{28,"CustomOpcodeExpr"},
+        {29,"MemberExpr"},
     };
-    const int kLast = static_cast<int>(AST::NodeType::CustomOpcodeExpr);
-    check(kLast == 28, "V-07", "NodeType 最后一项仍是 CustomOpcodeExpr(28)",
+    const int kLast = static_cast<int>(AST::NodeType::MemberExpr);
+    check(kLast == 29, "V-07", "NodeType 最后一项仍是 MemberExpr(29)",
           "got=" + std::to_string(kLast) + " —— NodeType 变了要同步这张表");
     std::string missing, unexpected;
     for (const auto& e : all) {

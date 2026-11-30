@@ -134,11 +134,10 @@ void runNumberTests() {
     EXPECT_ERR_COUNT(r, 4, "F-06");
     EXPECT_ERR_HAS(r, "invalid float.", "F-06");
   }
-  {  // F-07 非法浮点
+  {  // F-07 点号后非数字一律 Dot（2026-11-30 规则简化，原 invalid float 用例反转）
     auto r = lexAll(u". .e5 ._");
-    EXPECT_COUNT(r, 4, "F-07");
-    for (int i = 0; i < 3; ++i) EXPECT_TYPE(r, i, TokenType::Invalid, "F-07");
-    EXPECT_ERR_COUNT(r, 3, "F-07");
+    EXPECT_SEQ(r, "Dot Dot Ident Dot Ident Eof", "F-07");
+    EXPECT_ERR_COUNT(r, 0, "F-07");
   }
   {  // F-08 小数部分以 _ 结尾：当前仍接受（D-7 未修）
     auto r = lexAll(u"1._");

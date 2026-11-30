@@ -8,7 +8,7 @@ import (
 	"stope"
 )
 
-// 词法：全部由 golden_lex.txt（147 条，C++ 探针 dump）驱动。
+// 词法：全部由 golden_lex.txt（153 条，C++ 探针 dump）驱动。
 // 每条用例断言四件事：TOKS / LEXEMES / ERRN / ERRS。
 //
 // ⚠ 这个文件的 TOKS / LEXEMES / ERRS 不做二次转义：直接就是 esc_lex 形态，

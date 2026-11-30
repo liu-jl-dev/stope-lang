@@ -66,7 +66,10 @@ public final class Lexer {
         t.typ = TokenType.Eof;
         if (eof()) return t;
         char c = cur();
-        if (isDigit(c) || c == '.') scanNumber(t);
+        if (c == '.' && (pos + 1 >= input.length() || !isDigit(input.charAt(pos + 1)))) {
+            t.typ = TokenType.Dot; pos++;
+        }
+        else if (isDigit(c) || c == '.') scanNumber(t);
         else if (isIdentBegin(c)) { scanIdent(t); analyzeIdent(t); }
         else if (c == '\'') scanBinArr(t);
         else if (c == '"') scanString(t);

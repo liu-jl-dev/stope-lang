@@ -39,6 +39,11 @@ add_executable(demo04 demo/04-pre-export.cpp)
 target_include_directories(demo04 PUBLIC include)
 target_link_libraries(demo04 PRIVATE stope)
 
+# 取成员语法糖：只编译 + 反汇编两种降级产物，不接执行器。
+add_executable(demo07 demo/07-member-sugar.cpp)
+target_include_directories(demo07 PUBLIC include)
+target_link_libraries(demo07 PRIVATE stope)
+
 add_executable(demo05
     demo/05-object.cpp
     demo/05-object/Object.cpp

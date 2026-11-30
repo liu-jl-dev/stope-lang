@@ -67,6 +67,18 @@ struct StackSizeManager {
   void converge(int depth) { size = depth; }
 };
 
+// ==================== `.` 取成员的两种语法糖（OQ-11）====================
+// 两种模式都只是编译期的名字改写，与对象模型无关；宿主拿到产物后如何解释
+// 标识符由宿主决定，编译器不校验。前缀以冒号结尾，拼在成员名前。
+struct MemberAccessConfig {
+  enum class Mode {
+    Subscript,  // 默认：a.m → a["m"]，即 At(a, String("m"))
+    Prefix,     // a.m → __obj:at:m[a]，即 At(Ident("__obj:at:m"), a)
+  };
+  Mode mode = Mode::Subscript;
+  std::u16string prefix = u"__obj:at:";  // Prefix 模式用的前缀
+};
+
 // ==================== 编译器 ====================
 // 从 ASTVisitor 继承遍历骨架（visit(Node*) → visitMap → 静态分发函数 →
 // onVisitXxx）， 这里只放编译语义。
@@ -82,13 +94,18 @@ struct Compiler : public ASTVisitor {
  public:
   Program* prog = nullptr;  // 正在写入的 Program，不拥有
   const CustomOpcodeConfig* customOpcodeConfig = nullptr;
+  // `.` 的语法糖配置（OQ-11）。默认 Subscript；改 mode/prefix 即切换降级。
+  MemberAccessConfig memberAccess;
   std::vector<std::string> errors;
 
-  Compiler(const CustomOpcodeConfig* custom = nullptr)
-      : customOpcodeConfig(custom) {}
-  void Reset(const CustomOpcodeConfig* custom = nullptr) {
+  Compiler(const CustomOpcodeConfig* custom = nullptr,
+           const MemberAccessConfig& memberAccess = {})
+      : customOpcodeConfig(custom), memberAccess(memberAccess) {}
+  void Reset(const CustomOpcodeConfig* custom = nullptr,
+             const MemberAccessConfig& memberAccess = {}) {
     errors.clear();
     customOpcodeConfig = custom;
+    this->memberAccess = memberAccess;
   }
 
   // 编译 ast，结果直接写进 out。
@@ -207,6 +224,7 @@ struct Compiler : public ASTVisitor {
   void onVisitCallExpr(AST::CallExpr* e) override;
   void onVisitAtExpr(AST::AtExpr* e) override;
   void onVisitCustomOpcodeExpr(AST::CustomOpcodeExpr* e) override;
+  void onVisitMemberExpr(AST::MemberExpr* e) override;
 
   // ---------------- 小工具 ----------------
   // 登记一个会进 Program.exports 的变量。索引来自 newUniqueVar（不回收）。

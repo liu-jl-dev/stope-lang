@@ -1,6 +1,6 @@
-//! 词法：全部由 `golden_lex.txt`（147 条）驱动。
+//! 词法：全部由 `golden_lex.txt`（153 条）驱动。
 //!
-//! 每条用例断言四件事：`TOKS` / `LEXEMES` / `ERRN` / `ERRS`。合计 588 条断言。
+//! 每条用例断言四件事：`TOKS` / `LEXEMES` / `ERRN` / `ERRS`。合计 612 条断言。
 //!
 //! ⚠ 这个文件的 TOKS / LEXEMES / ERRS **不做二次转义**：直接就是 esc_lex 形态，
 //! 只有 SRC 是转义过的（且转义表里多 \v \f）。

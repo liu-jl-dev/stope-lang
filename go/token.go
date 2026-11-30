@@ -1,6 +1,6 @@
 package stope
 
-// TokenType 词法单元类型。编号与 C++ 的 stope::TokenType 逐项相同（0..47），不要重排。
+// TokenType 词法单元类型。编号与 C++ 的 stope::TokenType 逐项相同（0..48），不要重排。
 type TokenType int
 
 const (
@@ -56,6 +56,7 @@ const (
 	TArgc
 	TExport
 	TCustom
+	TDot
 )
 
 // tokenTypeNames 下标即编号；对外打印一律走 TypeName（True/False 去掉关键字冲突）。
@@ -65,7 +66,7 @@ var tokenTypeNames = []string{
 	"RBrace", "Assign", "Add", "Sub", "Mul", "Div", "IDiv", "Mod", "Pow",
 	"EQ", "NE", "LT", "LE", "GT", "GE", "Not", "And", "Or", "If", "Elif",
 	"Else", "Let", "Return", "While", "Break", "Continue", "Defer", "Null",
-	"False", "True", "Args", "Argc", "Export", "Custom",
+	"False", "True", "Args", "Argc", "Export", "Custom", "Dot",
 }
 
 // TypeName 枚举 → golden 里用的名字。

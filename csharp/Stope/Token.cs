@@ -58,6 +58,7 @@ public enum TokenType
     Argc = 45,      // argc
     Export = 46,    // export
     Custom = 47,    // 自定义指令
+    Dot = 48,       // . 取成员（a.m）
 }
 
 /// <summary>

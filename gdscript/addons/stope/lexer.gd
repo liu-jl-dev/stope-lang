@@ -68,7 +68,8 @@ class Token:
 		Argc,		#  argc
 		Export,		#  export
 		Custom,		#  自定义指令
-	} # 共 48 个
+		Dot,		#  . 取成员（a.m）
+	} # 共 49 个
 	static func type_name(t:int) -> String:
 		return Type.keys()[t] if t >= 0 and t < Type.size() else str("?", t)
 
@@ -98,6 +99,9 @@ class Lexer:
 		skip_ws(); token.line = line
 		if len(input) <= 0:
 			token.type = Token.Type.Eof
+		elif input[0] == '.' and (len(input) <= 1 or not is_digit(input[1])):
+			token.type = Token.Type.Dot
+			input = input.substr(1)
 		elif is_digit(input[0]) or input[0] == '.':
 			scan_number(token)
 		elif is_ident_begin(input[0]):

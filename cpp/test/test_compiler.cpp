@@ -762,6 +762,118 @@ void runCompilerTests() {
   }
 }
 
+// 把 Program 完整序列化：指令流 + 三类常量池 + 导出表 + 变量数/栈深。
+// `.m` 与手写形式的「逐字节一致」就是整个串相等（OQ-11 的核心契约）。
+inline std::string dumpProgramFull(const Program& p) {
+  std::string d = dumpCode(p, nullptr);
+  d += " | ints:";
+  for (short v : p.intConsts) d += std::to_string(v) + ",";
+  d += " flts:";
+  for (double v : p.floatConsts) {
+    char b[64];
+    snprintf(b, sizeof(b), "%g,", v);
+    d += b;
+  }
+  d += " strs:";
+  for (const auto& s : p.stringConsts) d += toUtf8(s) + ",";
+  d += " bins:";
+  for (const auto& a : p.binArrConsts) d += std::to_string(a.size()) + ",";
+  d += " exports:" + dumpExportNames(p);
+  d += " vars:" + std::to_string(p.variableNum);
+  d += " stack:" + std::to_string(p.requiredStackSize);
+  return d;
+}
+
+// 用给定的 MemberAccessConfig 编译，返回完整产物串。
+inline std::string compileWithSugar(std::u16string src,
+                                    const MemberAccessConfig& cfg,
+                                    bool& ok,
+                                    std::vector<std::string>& errs) {
+  auto holder = std::make_shared<std::u16string>(std::move(src));
+  Lexer lx(*holder);
+  Parser p(lx);
+  p.constFolding = false;
+  AST::Prog prog;
+  p.ParseProgram(prog);
+  Compiler c(nullptr, cfg);
+  Program out;
+  ok = p.errors.empty() && c.Compile(prog, out) == Result::Success;
+  errs = c.errors;
+  return dumpProgramFull(out);
+}
+
+// C-76…C-80 `.` 取成员的两种语法糖（OQ-11）。
+// 关键契约：带前缀产物不进共享 golden，这里用本地断言锁「逐字节一致」。
+void runMemberSugarTests() {
+  section("C 取成员语法糖 (C-MEMBER)");
+
+  {  // C-76 默认模式：a.m 与 a["m"] 逐字节一致
+    bool ok1 = false, ok2 = false;
+    std::vector<std::string> e1, e2;
+    MemberAccessConfig def;
+    auto viaDot = compileWithSugar(u"a.m;", def, ok1, e1);
+    auto viaSub = compileWithSugar(u"a[\"m\"];", def, ok2, e2);
+    check(ok1 && ok2, "C-76", "both compiled",
+          std::string("dot=") + (ok1 ? "ok" : "fail") + " sub=" +
+              (ok2 ? "ok" : "fail"));
+    check(viaDot == viaSub, "C-76", "a.m ≡ a[\"m\"] (byte-identical)",
+          "dot=[" + viaDot + "] sub=[" + viaSub + "]");
+  }
+  {  // C-77 Prefix 模式：a.m 与 __obj:at:m[a] 逐字节一致
+    bool ok1 = false, ok2 = false;
+    std::vector<std::string> e1, e2;
+    MemberAccessConfig cfg;
+    cfg.mode = MemberAccessConfig::Mode::Prefix;
+    auto viaDot = compileWithSugar(u"a.m;", cfg, ok1, e1);
+    auto viaWrite = compileWithSugar(u"__obj:at:m[a];", cfg, ok2, e2);
+    check(ok1 && ok2, "C-77", "both compiled",
+          std::string("dot=") + (ok1 ? "ok" : "fail") + " write=" +
+              (ok2 ? "ok" : "fail"));
+    check(viaDot == viaWrite, "C-77",
+          "a.m ≡ __obj:at:m[a] (byte-identical)",
+          "dot=[" + viaDot + "] write=[" + viaWrite + "]");
+  }
+  {  // C-78 前缀可配置：自定义前缀生效
+    bool ok1 = false, ok2 = false;
+    std::vector<std::string> e1, e2;
+    MemberAccessConfig cfg;
+    cfg.mode = MemberAccessConfig::Mode::Prefix;
+    cfg.prefix = u"my:at:";
+    auto viaDot = compileWithSugar(u"a.x;", cfg, ok1, e1);
+    auto viaWrite = compileWithSugar(u"my:at:x[a];", cfg, ok2, e2);
+    check(ok1 && ok2, "C-78", "both compiled", "");
+    check(viaDot == viaWrite, "C-78", "custom prefix applied",
+          "dot=[" + viaDot + "] write=[" + viaWrite + "]");
+  }
+  {  // C-79 两种模式的产物确实不同（不是同一条路径）
+    bool ok1 = false, ok2 = false;
+    std::vector<std::string> e1, e2;
+    MemberAccessConfig def;
+    MemberAccessConfig pre;
+    pre.mode = MemberAccessConfig::Mode::Prefix;
+    auto sub = compileWithSugar(u"a.m;", def, ok1, e1);
+    auto pref = compileWithSugar(u"a.m;", pre, ok2, e2);
+    check(sub != pref, "C-79", "two modes produce different programs",
+          "sub=[" + sub + "] pref=[" + pref + "]");
+  }
+  {  // C-80 链式 . 在两种模式下各自与手写一致
+    bool ok1 = false, ok2 = false, ok3 = false, ok4 = false;
+    std::vector<std::string> e;
+    MemberAccessConfig def;
+    auto d1 = compileWithSugar(u"a.b.c;", def, ok1, e);
+    auto s1 = compileWithSugar(u"a[\"b\"][\"c\"];", def, ok2, e);
+    check(ok1 && ok2 && d1 == s1, "C-80", "chain default ≡ nested subscript",
+          "dot=[" + d1 + "] sub=[" + s1 + "]");
+    MemberAccessConfig pre;
+    pre.mode = MemberAccessConfig::Mode::Prefix;
+    auto d2 = compileWithSugar(u"a.b.c;", pre, ok3, e);
+    auto s2 = compileWithSugar(u"__obj:at:c[__obj:at:b[a]];", pre, ok4, e);
+    check(ok3 && ok4 && d2 == s2, "C-80",
+          "chain prefix ≡ nested prefix write",
+          "dot=[" + d2 + "] write=[" + s2 + "]");
+  }
+}
+
 }  // namespace Test
 }  // namespace Stope
 
@@ -776,6 +888,7 @@ int main() {
 
   printf("=== stope compiler tests ===\n");
   runCompilerTests();
+  runMemberSugarTests();
 
   const int totalTypes = 33;  // opcode.hpp 里的 Opcode 总数
   printf("\n== Opcode 覆盖: %zu/%d", g_seenOpcodes.size(), totalTypes);

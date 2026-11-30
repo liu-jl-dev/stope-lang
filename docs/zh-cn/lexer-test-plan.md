@@ -76,7 +76,7 @@ errors = lexer.errors                    # 累加，不清空
 
 | 字段 | 含义 | 必须满足 |
 | --- | --- | --- |
-| `kind` | Token 种类 | 见 §2.3 的 47 项 |
+| `kind` | Token 种类 | 见 §2.3 的 48 项 |
 | `line` | 从 1 起算的行号，只有 `\n` 让它 +1 | token 的第一个字符所在行 |
 | `lexeme` | 原始文本切片 | 数字/标识符/字符串/二进制数组要有原文；标点可有可无（由实现自定，本文不断言） |
 | `parsed` | 规范形式 | 数字去掉 `_`；标识符把 `a : b` 拼成 `a:b`；双引号字符串是转义**之后**的内容 |
@@ -93,7 +93,7 @@ isStringLiteral(t)    isBinArrLiteral(t)
 C++ 侧直接用 `TokenType::Integer/Float/String/BinArr`；
 GDScript 侧由 `Stope.Lexer.Token.Type.Integer/Float/String/BinArr` 提供（2026-10-18 整改新增，见 §7 GD-L-01；`Stope` 为门面 preload，见 api-reference §0）。
 
-### 2.3 Token 种类清单（47 项，顺序不重要，集合必须一致）
+### 2.3 Token 种类清单（48 项，顺序不重要，集合必须一致）
 
 ```
 Invalid  Eof  Ident  Integer  Float  String  BinArr
@@ -102,7 +102,7 @@ Assign =  Add +  Sub -  Mul *  Div /  IDiv idiv  Mod %  Pow ^
 EQ ==  NE !=  LT <  LE <=  GT >  GE >=  Not ! not
 And && and  Or || or
 If  Elif  Else  Let  Return  While  Break  Continue
-Null  False  True  Args  Argc  Export  Custom
+Null  False  True  Args  Argc  Export  Custom  Dot .
 ```
 
 关键字：`idiv if not and or elif else let return while break continue defer
@@ -144,6 +144,9 @@ null false true args argc export`。大小写敏感，且**关键字 > 自定义
 **B-6 浮点。**
 `^[._0-9]*\.[_0-9]*([eE][+-]?[0-9]+)?$` 一类的写法，`1e5`=100000、`1E-3`=0.001、
 `.5`=0.5、`1_.5`=1.5、`1e+3`=1000。指数后没有数字（`1e`、`1e+`、`.5e`）→ `Invalid`。
+**2026-11-30 规则收紧**：以 `.` 开头的小数**必须紧跟数字**（`.5` 合法）；`.` 后不是数字
+（单独 `.`、`.e5`、`._`）一律出 `Dot` token——这是 `.` 取成员语法（见 OQ-11）。
+数字开头的小数（`1.`、`1..2`、`1.5.5`）不受影响，仍按原规则扫。
 
 **B-7 上溢下溢。** `1e999` / `1e-999` / `9223372036854775808` → `Invalid`，不静默截断。
 
@@ -237,8 +240,8 @@ null false true args argc export`。大小写敏感，且**关键字 > 自定义
 | LEX-N-F-06 | `1.` | `1.` | 1.0（`.` 后无数字仍合法） |
 | LEX-N-F-07 | `1..2` | — | `Float 1.` + `Float .2` |
 | LEX-N-F-08 | `1.5.5` | — | `Float 1.5` + `Float .5` |
-| LEX-N-F-09 | `.` | — | `Invalid` ✗ `invalid float.` |
-| LEX-N-F-10 | `.e5` / `._` | — | `Invalid` ✗ `invalid float.` |
+| LEX-N-F-09 | `.` | — | `Dot`（2026-11-30 规则收紧，原 `Invalid` 已反转） |
+| LEX-N-F-10 | `.e5` / `._` | — | `Dot` + `Ident`（同上，原 `Invalid` 已反转） |
 | LEX-N-F-11 | `1e` / `1e+` / `.5e` | — | `Invalid` ✗ `invalid float.` |
 | LEX-N-F-12 | `1e999` / `1e-999` | — | `Invalid` ✗ `invalid float.` |
 

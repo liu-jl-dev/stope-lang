@@ -82,7 +82,7 @@ nodejs/
 │   ├── index.js          # 唯一公共入口，只做 re-export
 │   ├── index.d.ts        # 手写类型声明（不引 TypeScript 工具链）
 │   ├── common.js         # Result 枚举（对应 cpp/include/stope/common.hpp）
-│   ├── token.js          # TokenType 枚举（47 项）+ Token
+│   ├── token.js          # TokenType 枚举（48 项）+ Token
 │   ├── opcode.js         # Opcode 枚举（33 项）+ 自定义指令登记
 │   ├── lexer.js          # 词法
 │   ├── ast.js            # 28 种 AST 节点 + 形状串 + %g 复刻

@@ -435,6 +435,8 @@ ID 前缀：`S` 语句 / `X` 表达式 / `P` 优先级 / `F` 后缀与前缀 / `
 | F-07 | `a[];` | `At idx=0`，0 errors | OK |
 | F-08 | `a[1];` / `a[1, 2];` | idx=1 / 2 | OK |
 | F-09 | `a[b[1]];` / `a[1][2];` / `f(1)[2];` | 嵌套/链式 `At` | OK |
+| F-09a | `a.m;` / `a.b.c;` / `a.m(1)[0];`（2026-11-30 新增，仅 C++） | 中性 `Member` 节点，链式与后缀组合；降级交给 Compiler，见 [`member-sugar.md`](member-sugar.md) | OK |
+| F-09b | `a.if;` | `.` 后是关键字（非 Ident token）→ `expected identifier after ".".` | OK |
 | F-10 | `-f(1);` / `- a[1];` | `Unary` 包 `Call` / `At`（后缀优先级高于一元） | OK |
 | F-11 | `(1);` / `((2));` | 括号不产生节点 | OK |
 | F-12 | `(1;` | **2 errors**（缺 `)` + 缺 `;`），**不吞 `;`** | OK（约定 1） |

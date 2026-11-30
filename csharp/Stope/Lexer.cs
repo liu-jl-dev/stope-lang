@@ -62,7 +62,12 @@ public sealed class Lexer
         if (Eof) return token; // 输入结尾
 
         char c = Cur;
-        if (IsDigit(c) || c == '.')
+        if (c == '.' && (EofNext || !IsDigit(NextChar)))
+        {
+            token.Type = TokenType.Dot;
+            Advance(1);
+        }
+        else if (IsDigit(c) || c == '.')
         {
             ScanNumber(token);
             ParseNumber(token);
@@ -570,6 +575,8 @@ public sealed class Lexer
     // ================================ 底层 ================================
     private bool Eof => _pos >= _input.Length;
     private char Cur => _input[_pos];
+    private bool EofNext => _pos + 1 >= _input.Length;
+    private char NextChar => _input[_pos + 1];
     private void Advance(int n) => _pos += n;
 
     private bool Test(string s)

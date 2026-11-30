@@ -99,7 +99,7 @@ struct Token {
   **`0x7FFFFFFFFFFFFFFF`→最大值、`0xFFFFFFFFFFFFFFFF` 与 `0xFFFFFFFFFFFFFFFFF` → `Invalid`**（D-2 修复后）。
 - 空前缀（D-4 修复后）：`0b` / `0x` / `0o` / `0b_` / `0x_` / `0o_` → `Invalid` + `invalid integer.`；`0b2` → `Invalid` + `Integer 2`。
 - 浮点：`1e5`→100000、`1E-3`→0.001、`.5`→0.5、`1_.5`→1.5（parsed `1.5`）、`1e+3`→1000、`1..2`→`1.`+`.2`、`1.5.5`→`1.5`+`.5`。
-- 非法浮点：`.`、`.e5`、`._` → `Invalid` + `invalid float.`；**`1e` / `1e+` / `.5e` / `1ex` 修复后也 → `Invalid`**（D-3）；`1e999` / `1e-999` → `Invalid`（上下溢）。
+- 非法浮点：`1e` / `1e+` / `.5e` / `1ex` → `Invalid` + `invalid float.`（D-3）；`1e999` / `1e-999` → `Invalid`（上下溢）。单独 `.` / `.e5` / `._` 自 2026-11-30 起出 `Dot` token（`.` 取成员语法，见 member-sugar.md），不再是非法浮点。
 - 标识符：`[A-Za-z_][A-Za-z0-9_]*`，`_` / `__9` / `_9a` 合法；`9a`→`9`+`a`；关键字大小写敏感（`IF`/`If`/`iff`/`if2` 均为 `Ident`）。
 - `:` 命名空间：`a:b` → parsed `a:b`；**跨行、跨 `//`、`/* */` 都合并成一个 Ident**（`a\n:b`、`a // c\n:b`、`a :/*x*/ b` 均成立）。
 - `:` 错误恢复：`a::b` → `Invalid`(parsed `a:`) + `Invalid`(unknown token) + `Ident b`；`a:1` → `Invalid`(`a:`) + `Integer 1`；均有 `unclosed identifier.`。
@@ -286,7 +286,7 @@ add_test(NAME lexer COMMAND test_lexer)
 | F-04 | `1..2` | `1.`(1.0) + `.2`(0.2) | OK |
 | F-05 | `1.5.5` | `1.5` + `.5` | OK |
 | F-06 | `1e` `1e+` `.5e` `1ex` | **`Invalid` + `invalid float.`**（`1ex` 后接 `Ident x`） | OK（D-3 已修） |
-| F-07 | `.` `.e5` `._` | `Invalid` + `invalid float.` | OK |
+| F-07 | `.` `.e5` `._` | `Dot` / `Dot Ident` / `Dot Ident`（2026-11-30 规则收紧） | OK |
 | F-08 | `1._` | Float 1.0 | KNOWN(D-7) 期望 `Invalid` |
 | F-09 | `1e999` `1e-999`（上溢/下溢） | `Invalid` + `invalid float.`（已实测：`stod` 抛 `out_of_range` 被 catch） | OK |
 
@@ -351,6 +351,7 @@ add_test(NAME lexer COMMAND test_lexer)
 | P-08 | `@ $ # ~ ? :` 等非语言字符 | 每个 → `Invalid` + 1 条 `unknown token.`，**各消费 1 码元** | OK |
 | P-09 | 全部标点 token 的 `L`/`P` | **均空** | KNOWN(D-9) 期望原文 |
 | P-10 | `(`后紧跟`)`无空白 | 两个 token，无粘连 | OK |
+| P-11 | `a.m .x __obj:at:m` / `.5 ._5 1.5` | 前者 `Ident Dot Ident Dot Ident Ident Eof`；后者全 `Float`（`.` 取成员不改变小数行为，2026-11-30 新增，仅 C++） |
 
 ### T10 自定义指令（LEX-C）
 

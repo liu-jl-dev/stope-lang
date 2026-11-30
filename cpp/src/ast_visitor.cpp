@@ -43,6 +43,7 @@ const std::unordered_map<AST::NodeType, ASTVisitor::VisitNodeFunc>
         {AST::NodeType::CallExpr, visitCallExpr},
         {AST::NodeType::AtExpr, visitAtExpr},
         {AST::NodeType::CustomOpcodeExpr, visitCustomOpcodeExpr},
+        {AST::NodeType::MemberExpr, visitMemberExpr},
         // Node / Stmt / Expr 三个裸基类没有槽位 → visit() 跳过（见文件头）
     };
 
@@ -150,6 +151,10 @@ void ASTVisitor::visitAtExpr(ASTVisitor& visitor, AST::Node* n) {
 
 void ASTVisitor::visitCustomOpcodeExpr(ASTVisitor& visitor, AST::Node* n) {
   visitor.onVisitCustomOpcodeExpr((AST::CustomOpcodeExpr*)n);
+}
+
+void ASTVisitor::visitMemberExpr(ASTVisitor& visitor, AST::Node* n) {
+  visitor.onVisitMemberExpr((AST::MemberExpr*)n);
 }
 
 }  // namespace Stope

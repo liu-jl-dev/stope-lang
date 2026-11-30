@@ -49,6 +49,7 @@ struct ASTVisitor {
   static void visitCallExpr(ASTVisitor& visitor, AST::Node* n);
   static void visitAtExpr(ASTVisitor& visitor, AST::Node* n);
   static void visitCustomOpcodeExpr(ASTVisitor& visitor, AST::Node* n);
+  static void visitMemberExpr(ASTVisitor& visitor, AST::Node* n);
 
  protected:
   // ==================== 子类要重写的钩子 ====================
@@ -145,6 +146,10 @@ struct ASTVisitor {
   virtual void onVisitCustomOpcodeExpr(AST::CustomOpcodeExpr* e) {
     for (auto& a : e->args)
       Visit(a.get());
+  }
+  // name 是字符串载荷，不是 Expr，只有 container 需要下钻。
+  virtual void onVisitMemberExpr(AST::MemberExpr* e) {
+    Visit(e->container.get());
   }
 };
 }  // namespace Stope

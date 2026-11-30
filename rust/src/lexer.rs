@@ -99,7 +99,10 @@ impl Lexer {
             return token;
         }
         let c = self.byte_at(0);
-        if is_digit(c) || c == b'.' {
+        if c == b'.' && (self.rest().len() <= 1 || !is_digit(self.byte_at(1))) {
+            token.type_ = TokenType::Dot;
+            self.pos += 1;
+        } else if is_digit(c) || c == b'.' {
             self.scan_number(&mut token);
         } else if is_ident_begin(c) {
             self.scan_ident(&mut token);

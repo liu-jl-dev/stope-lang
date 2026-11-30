@@ -58,7 +58,7 @@ console.log(lx.errors)         // Array<string>，格式 "line N: msg"
 | 字段 | 说明 |
 | --- | --- |
 | `line` | 1 起算 |
-| `type` | `TokenType` 的一项（47 项，值与 C++ 完全一致） |
+| `type` | `TokenType` 的一项（48 项，值与 C++ 完全一致） |
 | `lexeme` | 词素原文（字符串 token 是**去掉引号**后的原文） |
 | `parsed` | 处理过的文本：数字去掉 `_`、字符串解完转义、标识符去掉冒号两侧空白 |
 | `value` | 仅数字 token：整数是 **`BigInt`**，浮点是 `Number` |

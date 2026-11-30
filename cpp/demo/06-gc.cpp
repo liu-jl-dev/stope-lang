@@ -21,6 +21,8 @@ using namespace std;
 using namespace Stope;
 
 // ==================== STML 文档：类定义与主程序 ====================
+// 下面的脚本用手写形式 obj:name[p] 访问成员；Stope 另有 `.` 取成员语法糖
+// （a.name），两种降级模式的编译产物见 demo07（07-member-sugar.cpp）。
 static u16string doc =
     uR"(
 <stml>

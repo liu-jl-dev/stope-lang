@@ -136,7 +136,10 @@ class Lexer:
         if not self.input:  # 输入结尾，直接返回 Eof
             return token
         c = self.input[0]
-        if _is_digit(c) or c == ".":            # 数字字面量
+        if c == "." and (len(self.input) <= 1 or not _is_digit(self.input[1])):  # . 取成员
+            token.type = TokenType.Dot
+            self.input = self.input[1:]
+        elif _is_digit(c) or c == ".":          # 数字字面量
             self.scan_number(token)
         elif _is_ident_begin(c):                # 标识符 / 关键字 / 自定义指令
             self.scan_ident(token)

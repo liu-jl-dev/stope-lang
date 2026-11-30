@@ -69,6 +69,23 @@ void runPostfixTests() {
     EXPECT_PSTMT_SHAPE(r3, 0, "ExprStmt(At(Call(Ident(f); Int(1)); Int(2)))", "F-09");
     EXPECT_PERR_COUNT(r3, 0, "F-09");
   }
+  {  // F-09a `.` 取成员：中性 MemberExpr，链式和与其它后缀组合
+    auto r = parseAll(u"a.m;");
+    EXPECT_PSTMT_SHAPE(r, 0, "ExprStmt(Member(Ident(a); m))", "F-09a");
+    EXPECT_PERR_COUNT(r, 0, "F-09a");
+    auto r2 = parseAll(u"a.b.c;");
+    EXPECT_PSTMT_SHAPE(r2, 0, "ExprStmt(Member(Member(Ident(a); b); c))", "F-09a");
+    EXPECT_PERR_COUNT(r2, 0, "F-09a");
+    auto r3 = parseAll(u"a.m(1)[0];");
+    EXPECT_PSTMT_SHAPE(r3, 0,
+                       "ExprStmt(At(Call(Member(Ident(a); m); Int(1)); Int(0)))",
+                       "F-09a");
+    EXPECT_PERR_COUNT(r3, 0, "F-09a");
+  }
+  {  // F-09b `.` 后是关键字（非 Ident token）：报错
+    auto r = parseAll(u"a.if;");
+    EXPECT_PERR_HAS(r, "expected identifier after \".\". ", "F-09b");
+  }
   {  // F-10 后缀优先级高于一元
     auto r = parseAll(u"-f(1);");
     EXPECT_PSTMT_SHAPE(r, 0, "ExprStmt(Unary(Sub, Call(Ident(f); Int(1))))", "F-10");

@@ -57,6 +57,14 @@ void runPunctTests() {
     EXPECT_TYPE(r, 0, TokenType::LParen, "P-10");
     EXPECT_TYPE(r, 1, TokenType::RParen, "P-10");
   }
+  {  // P-11 "." 取成员：后不是数字一律 Dot（含单独 . 与 .e5）；点后数字才是小数
+    auto r = lexAll(u"a.m .x __obj:at:m");
+    EXPECT_SEQ(r, "Ident Dot Ident Dot Ident Ident Eof", "P-11");
+    auto r2 = lexAll(u".5 1.5");
+    EXPECT_SEQ(r2, "Float Float Eof", "P-11-float");
+    auto r3 = lexAll(u". .e5 ._5");
+    EXPECT_SEQ(r3, "Dot Dot Ident Dot Ident Eof", "P-11-dot");
+  }
 }
 
 }  // namespace Test

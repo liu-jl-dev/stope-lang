@@ -15,7 +15,15 @@ void Lexer::NextToken(Token& token, const CustomOpcodeConfig* custom ) {
   token.line = line;
   if (input.empty()) {
     token.type = TokenType::Eof;
+  } else if (input[0] == u'.' &&
+             (input.size() == 1 || !isDigit(input[1]))) {
+    // 取成员：`.` 后不是数字就是 Dot（含单独 `.`、`.e5`、`._`）。
+    // 小数只允许 `.` 后紧跟数字（.5）；数字开头的小数（1. / 1..2）由下面的
+    // isDigit 分支走 scanDecNumber，不受影响。纯前瞻，无词法状态。
+    token.type = TokenType::Dot;
+    input.remove_prefix(1);
   } else if (isDigit(input[0]) || input[0] == u'.') {
+    // 只有 `.` 后紧跟数字会到这里（.5）；其余 `.` 已在上面出 Dot。
     scanNumber(token);
     parseNumber(token);
     getNumberValue(token);

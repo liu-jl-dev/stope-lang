@@ -651,6 +651,23 @@ AST::Expr* Parser::parseAtExpr(Parser& p, AST::Expr* container, int depth) {
   return e;
 }
 
+AST::Expr* Parser::parseMemberExpr(Parser& p, AST::Expr* container, int depth) {
+  if (container == nullptr)
+    return nullptr;
+  AST::MemberExpr* e = new AST::MemberExpr();
+  e->line = container->line;
+  e->container.reset(container);
+  // 进入此处时 curToken 是 "."，成员名在 peekToken。
+  if (p.peekToken().type != TokenType::Ident) {
+    p.error(p.peekToken().line, "expected identifier after \".\". ");
+    return e;  // 不推进，把后续 token 留给外层
+  }
+  p.nextToken();  // 到达成员名
+  e->name = p.curToken().parsed;
+  (void)depth;  // 成员名是 token 载荷，不递归子表达式
+  return e;
+}
+
 const std::map<TokenType, Parser::PrefixParseFn> Parser::prefixParseFns{
     {TokenType::Ident, parseIdentExpr},
     {TokenType::Null, parseNullExpr},
@@ -680,6 +697,7 @@ const std::map<TokenType, Parser::InfixParseFn> Parser::infixParseFns{
     {TokenType::Pow, parseBinaryOpExpr},
 
     {TokenType::LParen, parseCallExpr},   {TokenType::LBrack, parseAtExpr},
+    {TokenType::Dot, parseMemberExpr},
 };
 
 }  // namespace Stope

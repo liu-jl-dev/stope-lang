@@ -48,9 +48,9 @@ ID=LEX-N-F-05	SRC=1e+3	TOKS=Float(1)[1e+3]=1000 Eof(1)	LEXEMES=0:1e+3	ERRN=0	ERR
 ID=LEX-N-F-06	SRC=1.	TOKS=Float(1)[1.]=1 Eof(1)	LEXEMES=0:1.	ERRN=0	ERRS=
 ID=LEX-N-F-07	SRC=1..2	TOKS=Float(1)[1.]=1 Float(1)[.2]=0.2 Eof(1)	LEXEMES=0:1.,1:.2	ERRN=0	ERRS=
 ID=LEX-N-F-08	SRC=1.5.5	TOKS=Float(1)[1.5]=1.5 Float(1)[.5]=0.5 Eof(1)	LEXEMES=0:1.5,1:.5	ERRN=0	ERRS=
-ID=LEX-N-F-09	SRC=.	TOKS=Invalid(1)[.] Eof(1)	LEXEMES=	ERRN=1	ERRS=line 1: invalid float. 
-ID=LEX-N-F-10A	SRC=.e5	TOKS=Invalid(1)[.e5] Eof(1)	LEXEMES=	ERRN=1	ERRS=line 1: invalid float. 
-ID=LEX-N-F-10B	SRC=._	TOKS=Invalid(1)[.] Eof(1)	LEXEMES=	ERRN=1	ERRS=line 1: invalid float. 
+ID=LEX-N-F-09	SRC=.	TOKS=Dot(1) Eof(1)	LEXEMES=	ERRN=0	ERRS=
+ID=LEX-N-F-10A	SRC=.e5	TOKS=Dot(1) Ident(1)[e5] Eof(1)	LEXEMES=	ERRN=0	ERRS=
+ID=LEX-N-F-10B	SRC=._	TOKS=Dot(1) Ident(1)[_] Eof(1)	LEXEMES=	ERRN=0	ERRS=
 ID=LEX-N-F-11A	SRC=1e	TOKS=Invalid(1)[1e] Eof(1)	LEXEMES=	ERRN=1	ERRS=line 1: invalid float. 
 ID=LEX-N-F-11B	SRC=1e+	TOKS=Invalid(1)[1e+] Eof(1)	LEXEMES=	ERRN=1	ERRS=line 1: invalid float. 
 ID=LEX-N-F-11C	SRC=.5e	TOKS=Invalid(1)[.5e] Eof(1)	LEXEMES=	ERRN=1	ERRS=line 1: invalid float. 

@@ -198,6 +198,9 @@ func (lx *Lexer) NextToken(custom *CustomOpcodeConfig) Token {
 	}
 	c := r[0]
 	switch {
+	case c == '.' && (len(r) <= 1 || !isDigit(r[1])): // . 取成员
+		token.Type = TDot
+		lx.Pos++
 	case isDigit(c) || c == '.':
 		lx.scanNumber(&token)
 	case isIdentBegin(c):

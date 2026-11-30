@@ -93,7 +93,7 @@ void runFlowTests() {
         {u"\"abc", "unclosed string literal."},
         {u"'abc", "unclosed binary array."},
         {u"9223372036854775808", "invalid integer."},
-        {u".", "invalid float."},
+        {u"1e", "invalid float."},  // 原为 "."；规则简化后单独 . 出 Dot，改用 1e 覆盖该文案
         {u"a:", "unclosed identifier."},
         {u"\"a\\qb\"", "invalid escape character."},
     };
