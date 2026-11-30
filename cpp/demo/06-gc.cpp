@@ -85,7 +85,14 @@ static u16string doc =
   println("-- expect nothing above: the pair is locked in a cycle --");
   println("-- expect two [Person] deleted above at a frame-boundary collect --");
 
-  // 3) 垃圾 churn：丢弃结果的对象走引用计数路径，在下个安全点被逐个收走；
+  // 3) 属性 rvalue 读：obj:<属性>[对象] 在读取语境下由宿主的 HandleDeref
+  //    解引用成字段值，无需再经 getter 方法；链式 obj:<属性>[obj:<属性>[p]]
+  //    的链内描述符也会逐层解引用。
+  obj:friend[p] = Person:New("Friendly", 7);
+  println("friend name (chained) = ", obj:name[obj:friend[p]]);
+  println("own age (rvalue) = ", obj:age[p]);
+
+  // 4) 垃圾 churn：丢弃结果的对象走引用计数路径，在下个安全点被逐个收走；
   //    一路积累的一次性描述符（self 绑定等）由帧边界的标记清除成批收走。
   let i = 0;
   while i < 100 {

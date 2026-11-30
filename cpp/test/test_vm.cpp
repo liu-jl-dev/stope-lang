@@ -422,6 +422,32 @@ void runDeferCases() {
   }
 }
 
+// V-41：方案 C 的 HandleDeref 默认行为（兼容性守卫）。
+// 默认实现必须把 Handle 原样返回；derefRValue 对非 Handle 不改动、不报错。
+static void runReadValueCases() {
+  using namespace Stope::BasicVM;
+  Allocator alloc;
+  State state;
+  state.alloc = &alloc;
+  API api;
+
+  Value h;
+  h.type = Value::Type::Handle;
+  h.data.handle = 0x1234;
+  Value out;
+  api.HandleDeref(state, h, out);
+  check(out.type == Value::Type::Handle && out.data.handle == 0x1234,
+        "V-41", "default HandleDeref returns handle unchanged", "out was changed");
+
+  Value integer;
+  integer.type = Value::Type::Integer;
+  integer.data.integer = 7;
+  API::derefRValue(api, state, integer);
+  check(integer.type == Value::Type::Integer && integer.data.integer == 7 &&
+            !state.HasError(),
+        "V-41", "derefRValue leaves non-handle untouched", "non-handle changed");
+}
+
 void runVmTests() {
   runReturnCases();
   runAtCases();
@@ -430,6 +456,7 @@ void runVmTests() {
   runNoIdentifierLeft();
   runStepCases();
   runDeferCases();
+  runReadValueCases();
 }
 
 }  // namespace Test

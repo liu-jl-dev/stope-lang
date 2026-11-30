@@ -76,6 +76,28 @@ BasicVM::Value ObjectManager::Bind(const BasicVM::Value& memberDesc,
 
 // ==================== 三个开口 ====================
 
+// Handle 作右值时解引用（方案 C）：绑定描述符 [memberId, 对象] -> 字段值。
+// 非绑定描述符（业务对象 / 成员描述符 / 构造器描述符）原样返回——保持既有
+// 对象传递语义，只有「已绑定的属性引用」在读取语境下才折算成值。
+void ObjectManager::ReadValue(BasicVM::State& s, const BasicVM::Value& handle,
+                              BasicVM::Value& out) {
+  SafePoint();
+  Object* d = HandleToObject(handle);
+  if (d->classId != kMemberDescClass || d->fields.size() < 2 ||
+      d->fields[1].type != BasicVM::Value::Type::Handle) {
+    BasicVM::Value::Copy(*s.alloc, const_cast<BasicVM::Value&>(handle), out);
+    return;
+  }
+  Object* obj = HandleToObject(d->fields[1]);
+  Class& cls = runtime->classes[obj->classId];
+  auto it = cls.memberById.find((int)d->fields[0].data.integer);
+  if (it == cls.memberById.end() || it->second.kind != kMemberProp) {
+    s.Error("not a readable property. ");
+    return;
+  }
+  BasicVM::Value::Copy(*s.alloc, obj->fields[(size_t)it->second.index], out);
+}
+
 // 安全点：开口入口先同步根集合（扫描全部在册 State），再做本次操作。
 // 「引用计数归零 -> 立即级联释放」的可靠性由这条顺序保证。
 void ObjectManager::SafePoint() { alloc.SyncRoots(); }

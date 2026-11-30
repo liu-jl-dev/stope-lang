@@ -348,7 +348,29 @@ struct API {
                           Value& out) {
     s.Error("\"Call\" can only call a function. ");
   }
+  // ---- 第四个开口：Handle 作右值时的读值 ----
+  // 与 HandleAt/Assign/Call 对称：绑定描述符 [memberId, 对象] 在读取语境下要
+  // 解引用成字段值，而业务对象 / 成员描述符 / 构造器描述符要原样返回。默认
+  // 原样返回，未覆写的宿主行为不变。
+  virtual void HandleDeref(State& s, const Value& handle, Value& out) {
+    (void)s;
+    Value::Copy(*s.alloc, const_cast<Value&>(handle), out);
+  }
   virtual ~API() = default;
+
+  // 右值解引用辅助：v 是 Handle 时经宿主换算并原地替换（先 Clear2 旧句柄）。
+  // 所有「把栈顶值当普通值读」的指令在消费前调用它；可写引用语境（Assign 左值、
+  // HandleAt 的 container）不能调用。
+  static void derefRValue(API& a, State& s, Value& v) {
+    if (v.type != Value::Type::Handle)
+      return;
+    Value out;
+    a.HandleDeref(s, v, out);
+    if (s.HasError())
+      return;
+    v.Clear2(*s.alloc);
+    Value::Move(*s.alloc, out, v);
+  }
 
   static void opAssign(API& a, State& s) {
     if (s.stack.size() < 2) {
@@ -356,6 +378,9 @@ struct API {
       return;
     }
     if (s.AtTop(2).type == Value::Type::Handle) {  // 宿主引用：写回宿主
+      derefRValue(a, s, s.stack.back());  // 写入值是右值
+      if (s.HasError())
+        return;
       a.HandleAssign(s, s.AtTop(2), s.stack.back());
       if (s.HasError())
         return;  // 错误时栈保持原样，与其它错误路径一致
@@ -368,6 +393,9 @@ struct API {
     }
     unsigned vIndex = s.AtTop(2).data.index;
     Value& val = s.stack.back();
+    derefRValue(a, s, val);  // 右值 Handle 解引用后写入槽位
+    if (s.HasError())
+      return;
     Value::Move(*s.alloc, val, s.variables[vIndex]);
     s.PopN(2);
   }
@@ -435,6 +463,11 @@ struct API {
         Value::Type::Handle) {  // 宿主引用：调经宿主
       Value out;
       std::span<Value> args(s.stack.data() + s.stack.size() - argNum, argNum);
+      for (Value& arg : args) {
+        derefRValue(a, s, arg);  // 实参是右值
+        if (s.HasError())
+          return;
+      }
       a.HandleCall(s, s.AtTop(argNum + 1), args, out);
       if (s.HasError())
         return;
@@ -445,9 +478,14 @@ struct API {
     if (s.AtTop(argNum + 1).type != Value::Type::HostFunction) {
       s.Error("\"Call\" can only call a function. ");
     }
+    std::span<Value> hfArgs(s.stack.data() + s.stack.size() - argNum, argNum);
+    for (Value& arg : hfArgs) {
+      derefRValue(a, s, arg);  // 实参是右值
+      if (s.HasError())
+        return;
+    }
     Value out;
-    std::span<Value> args(s.stack.data() + s.stack.size() - argNum, argNum);
-    s.AtTop(argNum + 1).data.hostFuncPtr(s, args, out);
+    s.AtTop(argNum + 1).data.hostFuncPtr(s, hfArgs, out);
     s.PopN(argNum);
     Value::Move(*s.alloc, out, s.stack.back());
   }
@@ -460,6 +498,9 @@ struct API {
     }
     Value& container = s.AtTop(2);
     Value& key = s.AtTop(1);
+    derefRValue(a, s, key);  // 键是右值（链中间：obj:m[obj:n[p]]）
+    if (s.HasError())
+      return;
     if (container.type == Value::Type::Handle) {  // 宿主引用：读经宿主
       Value out;
       a.HandleAt(s, container, key, out);
@@ -500,6 +541,9 @@ struct API {
   static void opPop(API& a, State& s) { s.Pop(); }
   static void opMinus(API& a, State& s) {
     Value& val = s.stack.back();
+    derefRValue(a, s, val);
+    if (s.HasError())
+      return;
     if (val.type == Value::Type::Integer) {  // 回绕，不检查溢出
       val.data.integer =
           static_cast<int64_t>(0u - static_cast<uint64_t>(val.data.integer));
@@ -511,6 +555,9 @@ struct API {
   }
   static void opNot(API& a, State& s) {
     Value& val = s.stack.back();
+    derefRValue(a, s, val);
+    if (s.HasError())
+      return;
     if (val.type == Value::Type::Null) {
       val.type = Value::Type::Integer;
       val.data.integer = 1;
@@ -527,6 +574,10 @@ struct API {
   static void opPow(API& a, State& s) {
     Value& left = s.AtTop(2);
     Value& right = s.stack.back();
+    derefRValue(a, s, left);
+    derefRValue(a, s, right);
+    if (s.HasError())
+      return;
     if (!checkArith(s, "Pow", left, right))
       return;
     Value result;
@@ -627,6 +678,10 @@ struct API {
   static void opMul(API& a, State& s) {
     Value& left = s.AtTop(2);
     Value& right = s.stack.back();
+    derefRValue(a, s, left);
+    derefRValue(a, s, right);
+    if (s.HasError())
+      return;
     if (left.type == Value::Type::Null || right.type == Value::Type::Null) {
       s.Error("\"Mul\" cannot operate on null. ");
       return;
@@ -694,6 +749,10 @@ struct API {
   static void opDiv(API& a, State& s) {
     Value& left = s.AtTop(2);
     Value& right = s.stack.back();
+    derefRValue(a, s, left);
+    derefRValue(a, s, right);
+    if (s.HasError())
+      return;
     if (!checkArith(s, "Div", left, right) ||
         !checkIntZero(s, "Div", left, right))
       return;
@@ -719,6 +778,10 @@ struct API {
   static void opIDiv(API& a, State& s) {
     Value& left = s.AtTop(2);
     Value& right = s.stack.back();
+    derefRValue(a, s, left);
+    derefRValue(a, s, right);
+    if (s.HasError())
+      return;
     if (!checkArith(s, "IDiv", left, right) ||
         !checkIntZero(s, "IDiv", left, right))
       return;
@@ -737,6 +800,10 @@ struct API {
   static void opMod(API& a, State& s) {
     Value& left = s.AtTop(2);
     Value& right = s.stack.back();
+    derefRValue(a, s, left);
+    derefRValue(a, s, right);
+    if (s.HasError())
+      return;
     if (!checkArith(s, "Mod", left, right) ||
         !checkIntZero(s, "Mod", left, right))
       return;
@@ -754,6 +821,10 @@ struct API {
   static void opAdd(API& a, State& s) {
     Value& left = s.AtTop(2);
     Value& right = s.stack.back();
+    derefRValue(a, s, left);
+    derefRValue(a, s, right);
+    if (s.HasError())
+      return;
     Value result;
     // null 不是「加法单位元」，也不与任何值做算术 —— 一律报错（§Add 规则）。
     if (left.type == Value::Type::Null || right.type == Value::Type::Null) {
@@ -812,6 +883,10 @@ struct API {
   static void opSub(API& a, State& s) {
     Value& left = s.AtTop(2);
     Value& right = s.stack.back();
+    derefRValue(a, s, left);
+    derefRValue(a, s, right);
+    if (s.HasError())
+      return;
     if (!checkArith(s, "Sub", left, right))
       return;
     Value result;
@@ -900,6 +975,10 @@ struct API {
   static void opEQ(API& a, State& s) {
     Value& left = s.AtTop(2);
     Value& right = s.stack.back();
+    derefRValue(a, s, left);
+    derefRValue(a, s, right);
+    if (s.HasError())
+      return;
     Value result;
     result.type = Value::Type::Integer;
     result.data.integer = equals(s, left, right);
@@ -910,6 +989,10 @@ struct API {
   static void opNE(API& a, State& s) {
     Value& left = s.AtTop(2);
     Value& right = s.stack.back();
+    derefRValue(a, s, left);
+    derefRValue(a, s, right);
+    if (s.HasError())
+      return;
     Value result;
     result.type = Value::Type::Integer;
     result.data.integer = !equals(s, left, right);
@@ -920,6 +1003,10 @@ struct API {
   static void opLT(API& a, State& s) {
     Value& left = s.AtTop(2);
     Value& right = s.stack.back();
+    derefRValue(a, s, left);
+    derefRValue(a, s, right);
+    if (s.HasError())
+      return;
     Value result;
     result.type = Value::Type::Integer;
     result.data.integer = lessThan(s, left, right);
@@ -930,6 +1017,10 @@ struct API {
   static void opLE(API& a, State& s) {
     Value& left = s.AtTop(2);
     Value& right = s.stack.back();
+    derefRValue(a, s, left);
+    derefRValue(a, s, right);
+    if (s.HasError())
+      return;
     Value result;
     result.type = Value::Type::Integer;
     result.data.integer = !greaterThan(s, left, right);
@@ -940,6 +1031,10 @@ struct API {
   static void opGT(API& a, State& s) {
     Value& left = s.AtTop(2);
     Value& right = s.stack.back();
+    derefRValue(a, s, left);
+    derefRValue(a, s, right);
+    if (s.HasError())
+      return;
     Value result;
     result.type = Value::Type::Integer;
     result.data.integer = greaterThan(s, left, right);
@@ -950,6 +1045,10 @@ struct API {
   static void opGE(API& a, State& s) {
     Value& left = s.AtTop(2);
     Value& right = s.stack.back();
+    derefRValue(a, s, left);
+    derefRValue(a, s, right);
+    if (s.HasError())
+      return;
     Value result;
     result.type = Value::Type::Integer;
     result.data.integer = !lessThan(s, left, right);
@@ -974,6 +1073,9 @@ struct API {
   }
   static void opIf(API& a, State& s) {
     Value& cond = s.stack.back();
+    derefRValue(a, s, cond);
+    if (s.HasError())
+      return;
     const bool yes = truely(s, cond);
     s.Pop();  // 条件用完即弹，不再留在栈上
     ++s.i;    // 跳过操作数；条件成立时 Run 的 ++i 正好落到下一句

@@ -45,6 +45,9 @@ struct ObjectManager {
   void Assign(Stope::BasicVM::State& s, const Stope::BasicVM::Value& handle, const Stope::BasicVM::Value& value);
   void Call(Stope::BasicVM::State& s, const Stope::BasicVM::Value& handle, std::span<Stope::BasicVM::Value> args,
             Stope::BasicVM::Value& out);
+  // Handle 作右值时解引用成字段值（方案 C）。
+  void ReadValue(Stope::BasicVM::State& s, const Stope::BasicVM::Value& handle,
+                 Stope::BasicVM::Value& out);
 
   void Delete(Stope::BasicVM::State& s, Object& obj);  // 跑 <delete> -> live 移除 -> delete
   void ReportLive();                            // 退出诊断：手动清理的现形镜

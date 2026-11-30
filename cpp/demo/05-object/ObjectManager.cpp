@@ -75,6 +75,34 @@ BasicVM::Value ObjectManager::Bind(const BasicVM::Value& memberDesc,
 
 // ==================== 三个开口 ====================
 
+// Handle 作右值时解引用（方案 C）：绑定描述符 [memberId, 对象] -> 字段值。
+// 非绑定描述符（业务对象 / 成员描述符 / 构造器描述符）原样返回——保持既有
+// 对象传递语义，只有「已绑定的属性引用」在读取语境下才折算成值。
+void ObjectManager::ReadValue(BasicVM::State& s, const BasicVM::Value& handle,
+                              BasicVM::Value& out) {
+  // demo5 的对象 Handle 存裸指针、描述符 Handle 存池下标（OQ-10 的双编码），
+  // Value 本身不可判别。裸指针值远大于池 size，先做范围守卫再当描述符。
+  unsigned idx = (unsigned)handle.data.handle;
+  if (idx >= descPool.size() || descPool.entries[idx].isDeleted) {
+    BasicVM::Value::Copy(*s.alloc, const_cast<BasicVM::Value&>(handle), out);
+    return;
+  }
+  Object* desc = HandleToDesc(handle);
+  if (desc->classId != kMemberDescClass || desc->fields.size() < 2 ||
+      desc->fields[1].type != BasicVM::Value::Type::Handle) {
+    BasicVM::Value::Copy(*s.alloc, const_cast<BasicVM::Value&>(handle), out);
+    return;
+  }
+  Object* obj = HandleToObject(desc->fields[1]);
+  Class& cls = runtime->classes[obj->classId];
+  auto it = cls.memberById.find((int)desc->fields[0].data.integer);
+  if (it == cls.memberById.end() || it->second.kind != kMemberProp) {
+    s.Error("not a readable property. ");
+    return;
+  }
+  BasicVM::Value::Copy(*s.alloc, obj->fields[(size_t)it->second.index], out);
+}
+
 // obj:<名>[p] -> 绑定成员描述符（属性引用 / 绑定方法都从这里出发）。
 void ObjectManager::At(BasicVM::State& s, const BasicVM::Value& handle,
                        const BasicVM::Value& key, BasicVM::Value& out) {

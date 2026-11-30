@@ -34,6 +34,9 @@ struct ObjectManager {
   void Assign(Stope::BasicVM::State& s, const Stope::BasicVM::Value& handle, const Stope::BasicVM::Value& value);
   void Call(Stope::BasicVM::State& s, const Stope::BasicVM::Value& handle, std::span<Stope::BasicVM::Value> args,
             Stope::BasicVM::Value& out);
+  // Handle 作右值时解引用成字段值（方案 C）。
+  void ReadValue(Stope::BasicVM::State& s, const Stope::BasicVM::Value& handle,
+                 Stope::BasicVM::Value& out);
 
   // 三个开口的公共前奏：安全点——先同步根集合，再做本次操作。归零级联
   // 释放的可靠性由这条顺序保证（见 Object.hpp 的口径说明）。

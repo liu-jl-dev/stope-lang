@@ -143,6 +143,35 @@ Value(Value&& other) noexcept : type(other.type), data(other.data) {
   > 早期版本有 `ReplaceTopValues(n)` / `GetValueTop(i)` 两个辅助函数，在每个指令里
   > 把 `Identifier` 就地换成真实值。2026-10-22 拆出 `PushValue` 之后这类栈内容不再
   > 产生，两个函数已删除。**不要再加回来** —— 它们只是掩盖编译器的产物错误。
+- **`Handle` 右值解引用**（第四个宿主开口 `HandleDeref`）：与上面删除的
+  `Identifier` 兜底不同——绑定描述符本质上是**可写引用**，读取语境下必须折算成
+  字段值，这是真实的语义需求，不是掩盖产物错误。所有「把栈顶值当普通值读」
+  的指令在消费前调用 `derefRValue()`：`Assign` 右值（含写入 Handle 的值）、
+  `Call` 的两路实参、`At` 的 key、一元/二元运算与比较的操作数、`If` 条件。
+  可写引用语境（`Assign` 左值、`At` 的 container）不调用。
+  - `API::HandleDeref` 默认**原样返回**，未覆写的宿主行为完全不变；
+    覆写的宿主须对绑定描述符解引用、对业务对象/成员描述符/构造器描述符原样返回。
+  - **消费点清单必须维护完整**：漏一处就出现「把描述符当值用」的 bug
+    （实测：`println(obj:name[p])` 的参数走 `opCall` 而非 `opAt`，只接 `opAt` 会打印空值）。
+  - **`derefRValue()` 用独立 `out`、不原地替换宿主输出**（`Value out; HandleDeref(v, out);
+    v.Clear2(); Move(out, v)`），三个原因：
+    ① **输入/输出别名隔离**——`handle` 参数是 `const Value&`、绑的就是栈槽 `v`，
+    让宿主直接写 `v` 会使同一 Value 既是只读输入又是输出，宿主写结果后若还要读
+    memberId / 绑定对象就会读到被自己覆盖的值；
+    ② **错误原子性**——VM 多处约定「出错时栈保持原样」，独立 `out` 保证
+    `HasError()` 时 `v` 一个字节未动，原地写则可能留下半改写的脏栈；
+    ③ **所有权操作归位 VM**——`Clear2` + `Move` 统一在 VM 层做，宿主只管往空
+    Value 写结果，不必知道旧值要不要 RefDec。
+    注意：当前 `v` 必是 Handle（无引用计数），所以原地覆盖**本身并不泄漏**；
+    隔离 `out` 主要防的是别名错误与栈污染，泄漏防护是附带收益（将来若 handle
+    能携带需计数的类型才会兑现）。
+  - **不提供 `HandleDerefInplace` 变体**（2026-11-30 定夺）：微基准实测两种写法
+    同为 0.24 ns/op——`Value` 是 trivial 结构，`Copy`/`Clear2`/`Move` 对 Handle 全是
+    no-op 或几条赋值，编译器全部内联；真正的开销在虚分派与宿主的 `memberById`
+    查找（几十到上百 ns），这点差值被完全淹没。而代价是 API 表面积翻倍、
+    双份逻辑需保持一致、并丢掉上面三条保证。**保持单一开口**；只有同时满足
+    「`out`+`Move` 部分可测」「属性解引用成为实测热点」「愿付跨实现同步成本」
+    三条才重估。
 - `Pop()` / `PopN(n)` 在移除前**必须先 `Clear2`**，否则句柄泄漏。
 
 > 循环变量**绝不能写成 `i`** —— `i` 是 `State` 的指令指针。曾因把 `for (int k…)` 写成

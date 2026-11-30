@@ -18,4 +18,7 @@ struct API : Stope::BasicVM::API {
                     const Stope::BasicVM::Value& value) override;
   void HandleCall(Stope::BasicVM::State& s, const Stope::BasicVM::Value& handle,
                   std::span<Stope::BasicVM::Value> args, Stope::BasicVM::Value& out) override;
+  // Handle 右值读（方案 C）
+  void HandleDeref(Stope::BasicVM::State& s, const Stope::BasicVM::Value& handle,
+                       Stope::BasicVM::Value& out) override;
 };
