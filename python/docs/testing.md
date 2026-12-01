@@ -31,7 +31,7 @@ dotnet run --project csharp/Stope.Tests
 ## 2. 当前结果
 
 ```
-[1/8] 词法（golden_lex.txt）                        612 条
+[1/8] 词法（golden_lex.txt）                        620 条
 [2/8] 二进制数组 + 常量折叠（golden_binarr.txt）       87 条
 [3/8] 语法（golden.txt）                           1207 条
 [4/8] 编译器（golden.txt）                          672 条
@@ -47,7 +47,7 @@ dotnet run --project csharp/Stope.Tests
 
 | 组 | 条数 | 构成 |
 | --- | --- | --- |
-| 词法 | 588 | 153 条用例 × 4 个字段（`TOKS` / `LEXEMES` / `ERRN` / `ERRS`） |
+| 词法 | 620 | 155 条用例 × 4 个字段（`TOKS` / `LEXEMES` / `ERRN` / `ERRS`） |
 | 二进制数组 + 折叠 | 87 | 1 条「行数一致」自检 + 86 行逐行比对 |
 | 语法 | 1345 | 224 条用例 × 6 个字段 + 1 条「用例数」自检 |
 | 编译器 | 672 | 224 条用例 × 3 个字段（`CMP` / `OUT` / `CERRS`） |
@@ -198,7 +198,7 @@ rep.add_fail(cid, "为什么")                  # 直接记一条失败（编译
 
 | 块 | 覆盖情况 |
 | --- | --- |
-| 词法 | `golden_lex.txt` 全覆盖（153 条 × 4 字段）。`TokenType` 48 个成员中，`Invalid` / `Eof` / 各类字面量 / 全部标点 / 关键字都有用例 |
+| 词法 | `golden_lex.txt` 全覆盖（155 条 × 4 字段）。`TokenType` 48 个成员中，`Invalid` / `Eof` / 各类字面量 / 全部标点 / 关键字都有用例 |
 | 常量折叠 | `golden_binarr.txt` 的 `FB` / `FU` 矩阵：每个运算符 × 每个常量类型的「折 / 不折」预期都在数据里 |
 | 语法 | `golden.txt` 224 条，含形状串、语句行号序列、错误文案与条数 |
 | 编译器 | 同一批 224 条的产物（`OUT`）+ 编译状态（`CMP`）+ 编译错误（`CERRS`） |

@@ -8,7 +8,7 @@ import (
 	"stope"
 )
 
-// 词法：全部由 golden_lex.txt（153 条，C++ 探针 dump）驱动。
+// 词法：全部由 golden_lex.txt（155 条，C++ 探针 dump）驱动。
 // 每条用例断言四件事：TOKS / LEXEMES / ERRN / ERRS。
 //
 // ⚠ 这个文件的 TOKS / LEXEMES / ERRS 不做二次转义：直接就是 esc_lex 形态，
@@ -45,11 +45,11 @@ func TestGoldenLexer(t *testing.T) {
 	if len(cases) == 0 {
 		t.Fatal("golden_lex.txt 一条都没读到")
 	}
-	if len(cases) != 153 {
-		t.Errorf("golden_lex.txt 条数 = %d, want 153", len(cases))
+	if len(cases) != 155 {
+		t.Errorf("golden_lex.txt 条数 = %d, want 155", len(cases))
 	}
 	rep := NewReport(t)
-	rep.CheckInt("golden_lex.txt", "用例数", 153, len(cases))
+	rep.CheckInt("golden_lex.txt", "用例数", 155, len(cases))
 	for _, c := range cases {
 		cid := c["ID"]
 		src := unescapeLex(c["SRC"])

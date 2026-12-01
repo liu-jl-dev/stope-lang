@@ -81,6 +81,13 @@ void runPostfixTests() {
                        "ExprStmt(At(Call(Member(Ident(a); m); Int(1)); Int(0)))",
                        "F-09a");
     EXPECT_PERR_COUNT(r3, 0, "F-09a");
+    // 冒号在词法层先结合：可在容器位，也可在成员名载荷里。
+    auto r4 = parseAll(u"a:b.c;");
+    EXPECT_PSTMT_SHAPE(r4, 0, "ExprStmt(Member(Ident(a:b); c))", "F-09a-path");
+    EXPECT_PERR_COUNT(r4, 0, "F-09a-path");
+    auto r5 = parseAll(u"a.b:c;");
+    EXPECT_PSTMT_SHAPE(r5, 0, "ExprStmt(Member(Ident(a); b:c))", "F-09a-path");
+    EXPECT_PERR_COUNT(r5, 0, "F-09a-path");
   }
   {  // F-09b `.` 后是关键字（非 Ident token）：报错
     auto r = parseAll(u"a.if;");

@@ -46,7 +46,7 @@ Windows 上 Godot 没进 PATH 就写全路径（本机是 mono 版，装在 C �
 ```
 ================ Stope GDScript 测试 ================
 [1/5] 词法分析
-  断言 612 条，失败 0 条
+  断言 620 条，失败 0 条
 [2/5] 语法分析
   （语法累计）  断言 2029 条，失败 0 条
 [3/5] 编译器
@@ -57,7 +57,7 @@ Windows 上 Godot 没进 PATH 就写全路径（本机是 mono 版，装在 C �
   （执行器本组）  断言 3444 条，失败 0 条
 ====================================================
 全部通过：共 3444 条断言
-  （其中词法组 612 条；词法+语法+编译器 2717 条；STML 3350 条；执行器 94 条）
+  （其中词法组 620 条；词法+语法+编译器 2717 条；STML 3350 条；执行器 94 条）
 ```
 
 > 第 2/3 行打印的是**累计值**，不是本组条数（历史如此）。
@@ -74,7 +74,7 @@ gdscript/test/
   test_stml.gd        STML 词法 + 语法
   test_vm.gd          执行器（**没有** golden 数据，见 §3.4）
   data/
-    golden_lex.txt      153 条 · 词法
+    golden_lex.txt      155 条 · 词法
     golden.txt          224 条 · 语法 + 编译器共用
     golden_binarr.txt    86 条 · 二进制数组 + 常量折叠
     stml_cases.txt      126 条 · STML **用例清单**（两侧共用）
@@ -110,7 +110,7 @@ C++），GDScript 只负责产出同格式文本，再逐字段比对。手推�
 
 | 组 | 数据文件 | 比对字段 | 条数 × 字段 |
 | --- | --- | --- | --- |
-| 词法 | `golden_lex.txt` | `TOKS` `LEXEMES` `ERRN` `ERRS` | 147 × 4 = 588 |
+| 词法 | `golden_lex.txt` | `TOKS` `LEXEMES` `ERRN` `ERRS` | 155 × 4 = 620 |
 | 语法 | `golden.txt` | `SHAPE` `LINES` `PERR` `LEXERR` `PERRS` `LEXERRS` | 195 × 6 = 1170 |
 | 语法（附加） | `golden_binarr.txt` | 整行（`BA` / `FB` / `FU` 三种记录） | 86 |
 | 编译器 | `golden.txt` | `CMP` `OUT` `CERRS` | 195 × 3 = 585 |

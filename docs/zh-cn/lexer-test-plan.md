@@ -315,6 +315,8 @@ null false true args argc export`。大小写敏感，且**关键字 > 自定义
 | LEX-P-06 | `&&` / `||` | `And` / `Or` |
 | LEX-P-07 | `&` / `|` | `Invalid` ✗ `unknown token.`，**且消费该字符**（防死循环） |
 | LEX-P-08 | `@` `#` `$` `~` `?` `\` 等非法字符 | `Invalid` ✗ `unknown token.`，各消费一个字符 |
+| LEX-P-10 | `a:b.c` | `Ident(a:b) Dot Ident(c) Eof`——冒号是标识符内部字符，**先于点号结合**（2026-11-30 新增） |
+| LEX-P-11 | `a.b:c` | `Ident(a) Dot Ident(b:c) Eof`——点号后的成员名可带冒号段（同上） |
 
 ### LEX-C 自定义指令
 

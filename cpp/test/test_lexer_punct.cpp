@@ -64,6 +64,11 @@ void runPunctTests() {
     EXPECT_SEQ(r2, "Float Float Eof", "P-11-float");
     auto r3 = lexAll(u". .e5 ._5");
     EXPECT_SEQ(r3, "Dot Dot Ident Dot Ident Eof", "P-11-dot");
+    // 冒号是标识符内部字符、点号是 token：冒号先被吞进一个 Ident。
+    auto r4 = lexAll(u"a:b.c a.b:c");
+    EXPECT_SEQ(r4, "Ident Dot Ident Ident Dot Ident Eof", "P-11-path");
+    EXPECT_PARSED(r4, 0, u"a:b", "P-11-path");
+    EXPECT_PARSED(r4, 5, u"b:c", "P-11-path");
   }
 }
 

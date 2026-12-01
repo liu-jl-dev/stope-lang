@@ -351,7 +351,7 @@ add_test(NAME lexer COMMAND test_lexer)
 | P-08 | `@ $ # ~ ? :` 等非语言字符 | 每个 → `Invalid` + 1 条 `unknown token.`，**各消费 1 码元** | OK |
 | P-09 | 全部标点 token 的 `L`/`P` | **均空** | KNOWN(D-9) 期望原文 |
 | P-10 | `(`后紧跟`)`无空白 | 两个 token，无粘连 | OK |
-| P-11 | `a.m .x __obj:at:m` / `.5 ._5 1.5` | 前者 `Ident Dot Ident Dot Ident Ident Eof`；后者全 `Float`（`.` 取成员不改变小数行为，2026-11-30 新增，仅 C++） |
+| P-11 | `a.m .x __obj:at:m` / `.5 1.5` / `. .e5 ._5` / `a:b.c a.b:c` | `Ident Dot Ident Dot Ident Ident Eof`；`Float Float Eof`；`Dot Dot Ident Dot Ident Eof`；`Ident Dot Ident Ident Dot Ident Eof`（`parsed` 为 `a:b` / `b:c`）——冒号先于点号结合，2026-11-30 新增 |
 
 ### T10 自定义指令（LEX-C）
 

@@ -150,5 +150,7 @@ ID=LEX-P-08d	SRC=~	TOKS=Invalid(1) Eof(1)	LEXEMES=	ERRN=1	ERRS=line 1: unknown t
 ID=LEX-P-08e	SRC=?	TOKS=Invalid(1) Eof(1)	LEXEMES=	ERRN=1	ERRS=line 1: unknown token. 
 ID=LEX-P-08f	SRC=\\	TOKS=Invalid(1) Eof(1)	LEXEMES=	ERRN=1	ERRS=line 1: unknown token. 
 ID=LEX-P-09	SRC=@@#	TOKS=Invalid(1) Invalid(1) Invalid(1) Eof(1)	LEXEMES=	ERRN=3	ERRS=line 1: unknown token. |line 1: unknown token. |line 1: unknown token. 
+ID=LEX-P-10	SRC=a:b.c	TOKS=Ident(1)[a:b] Dot(1) Ident(1)[c] Eof(1)	LEXEMES=	ERRN=0	ERRS=
+ID=LEX-P-11	SRC=a.b:c	TOKS=Ident(1)[a] Dot(1) Ident(1)[b:c] Eof(1)	LEXEMES=	ERRN=0	ERRS=
 ID=LEX-MIX-01	SRC=let a = 1 + 2.5; // c\n return a;	TOKS=Let(1)[let] Ident(1)[a] Assign(1) Integer(1)[1]=1 Add(1) Float(1)[2.5]=2.5 Semi(1) Return(2)[return] Ident(2)[a] Semi(2) Eof(2)	LEXEMES=3:1,5:2.5	ERRN=0	ERRS=
 ID=LEX-MIX-02	SRC=if a { b[0] = 'x 41'; }	TOKS=If(1)[if] Ident(1)[a] LBrace(1) Ident(1)[b] LBrack(1) Integer(1)[0]=0 RBrack(1) Assign(1) BinArr(1) Semi(1) RBrace(1) Eof(1)	LEXEMES=5:0,8:x 41	ERRN=0	ERRS=
