@@ -152,3 +152,9 @@ end
 
 本文只讲 Lua 侧的动线与差异；完整教程（机制推导、语法坑全表、常见错误全表）以
 [`cpp/docs/`](../../cpp/docs/) 各篇为权威。
+
+## `.` 取成员（两种编译期语法糖）
+
+`a.m` 默认降级为 `a["m"]`；开启 Prefix 模式后降级为 `__obj:at:m[a]`（前缀可配，默认
+`__obj:at:`）。语言不定义对象模型，宿主自行解释产出的标识符。本实现配置入口：`Compiler.new(custom, member_access)` / `reset(...)`。
+词法规则、链式与赋值、golden 边界见 [跨实现契约](../../docs/zh-cn/member-sugar.md)。

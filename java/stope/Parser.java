@@ -31,7 +31,7 @@ public final class Parser {
             case TokenType.Add, TokenType.Sub -> Prec.addSub;
             case TokenType.Mul, TokenType.Div, TokenType.IDiv, TokenType.Mod -> Prec.mulDiv;
             case TokenType.Pow -> Prec.pow;
-            case TokenType.LParen, TokenType.LBrack -> Prec.paren;
+            case TokenType.LParen, TokenType.LBrack, TokenType.Dot -> Prec.paren; // a.m 是 postfix，与 Call/At 同级
             default -> Prec.lowest;
         };
     }
@@ -41,7 +41,7 @@ public final class Parser {
             case TokenType.Or, TokenType.And, TokenType.EQ, TokenType.NE, TokenType.LT,
                  TokenType.LE, TokenType.GT, TokenType.GE, TokenType.Add, TokenType.Sub,
                  TokenType.Mul, TokenType.Div, TokenType.IDiv, TokenType.Mod, TokenType.Pow,
-                 TokenType.LParen, TokenType.LBrack -> true;
+                 TokenType.LParen, TokenType.LBrack, TokenType.Dot -> true;
             default -> false;
         };
     }
@@ -398,6 +398,7 @@ public final class Parser {
         int op = cur.typ;
         if (op == TokenType.LParen) return parseCallExpr(left, depth);
         if (op == TokenType.LBrack) return parseAtExpr(left, depth);
+        if (op == TokenType.Dot) return parseMemberExpr(left, depth);
         int line = left.line;
         int prec = binopPrec(op);
         if (op == TokenType.Pow) prec -= 1; // ^ 右结合
@@ -439,5 +440,15 @@ public final class Parser {
         if (peek.typ == TokenType.RBrack) nextToken();
         else addError(peek.line, "expected \"]\". ");
         return new AtExpr(container.line, container, keys);
+    }
+
+    /** expr "." ident：进入时 cur 是 "."，成员名在 peek（token 载荷，不递归子表达式）。 */
+    private Expr parseMemberExpr(Expr container, int depth) {
+        if (peek.typ != TokenType.Ident) {
+            addError(peek.line, "expected identifier after \".\". ");
+            return new MemberExpr(container.line, container, "");
+        }
+        nextToken(); // 到达成员名
+        return new MemberExpr(container.line, container, cur.parsed);
     }
 }

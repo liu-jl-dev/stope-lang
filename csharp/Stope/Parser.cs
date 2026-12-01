@@ -712,6 +712,21 @@ public sealed class Parser
         return e;
     }
 
+    private static Expr? ParseMemberExpr(Parser p, Expr container, int depth)
+    {
+        _ = depth; // 成员名是 token 载荷，不递归子表达式（C++ 侧的 (void)depth）
+        var e = new MemberExpr(container.Line) { Container = container };
+        // 进入此处时 _cur 是 "."，成员名在 _peek。
+        if (p._peek.Type != TokenType.Ident)
+        {
+            p.Error(p._peek.Line, "expected identifier after \".\". ");
+            return e; // 不推进，把后续 token 留给外层
+        }
+        p.NextToken(); // 到达成员名
+        e.Name = p._cur.Parsed;
+        return e;
+    }
+
     // ---------------- 分发表 ----------------
     private delegate Expr? PrefixFn(Parser p, int depth);
 
@@ -754,5 +769,6 @@ public sealed class Parser
         [TokenType.Pow] = ParseBinaryOpExpr,
         [TokenType.LParen] = ParseCallExpr, // () 函数调用
         [TokenType.LBrack] = ParseAtExpr,   // [] 取元素
+        [TokenType.Dot] = ParseMemberExpr,  // . 取成员（postfix）
     };
 }

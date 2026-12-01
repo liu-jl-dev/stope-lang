@@ -41,6 +41,7 @@ VISIT_MAP = {
     NodeType.CallExpr: "on_visit_call_expr",
     NodeType.AtExpr: "on_visit_at_expr",
     NodeType.CustomOpcodeExpr: "on_visit_custom_opcode_expr",
+    NodeType.MemberExpr: "on_visit_member_expr",
 }
 
 
@@ -181,3 +182,7 @@ class ASTVisitor:
     def on_visit_custom_opcode_expr(self, e) -> None:
         for a in e.args:
             self.visit(a)
+
+    # name 是字符串载荷，不是 Expr，只有 container 需要下钻。
+    def on_visit_member_expr(self, e) -> None:
+        self.visit(e.container)

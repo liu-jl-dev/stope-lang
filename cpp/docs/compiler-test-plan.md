@@ -403,10 +403,11 @@ Program 编码契约；宿主函数 / 自定义指令不改变控制流是既有
 | C-74 | `if 1 < 2 { a = 1; } b = 2;`（`fold=true`） | 解析期折叠出的常量条件同样命中；挂具默认关折叠（编译器测试要在未折叠 AST 上跑），此用例显式打开 |
 | C-75 | `while true { break; } a = 1;` | 折叠为真但有 break：不算死循环，其后的语句照常；体终止故无回跳 |
 
-### 5.12 C-76…C-80 `.` 取成员两种语法糖（2026-11-30 新增，仅 C++）
+### 5.12 C-76…C-80 `.` 取成员两种语法糖（2026-11-30 新增，十份同步）
 
-见 [`member-sugar.md`](member-sugar.md) 与 `demo07`。这些用例是**本地断言**
-（完整 Program 序列化比对），不进共享 golden——其余九份尚未实现 `.`。
+见 [`member-sugar.md`](member-sugar.md)、[跨实现契约](../../docs/zh-cn/member-sugar.md)
+与 `demo07`。C-76…C-80 是 C++ **本地断言**（完整 Program 序列化比对）;
+默认模式的 F-19…F-23 已进共享 golden，Prefix 模式由各实现本地单测守门。
 
 | C-76 | `a.m;`（Subscript） | 与 `a["m"];` 逐字节一致 |
 | C-77 | `a.m;`（Prefix） | 与 `__obj:at:m[a];` 逐字节一致 |
@@ -417,7 +418,7 @@ Program 编码契约；宿主函数 / 自定义指令不改变控制流是既有
 **golden 已同步（2026-11-09）**：golden.txt 重生成至 224 条——新增 **CF-01…CF-08**
 字面量条件折叠用例（见 docs/zh-cn/compiler-test-plan.md §4.11），SHAPE 保持
 完整 if / while AST（折叠在编译器层，解析器不动）。八份实现的测试全部消费
-同一份数据。跨实现待定夺 / 未落地项的总登记处见
+同一份数据；2026-12-01 又新增 F-19…F-23，现为 229 条。跨实现待定夺 / 未落地项的总登记处见
 [open-questions.md](../../docs/zh-cn/open-questions.md)。
 
 ---

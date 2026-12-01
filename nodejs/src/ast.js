@@ -39,6 +39,7 @@ NodeType[NodeType['BinaryOpExpr'] = 25] = 'BinaryOpExpr'
 NodeType[NodeType['CallExpr'] = 26] = 'CallExpr'
 NodeType[NodeType['AtExpr'] = 27] = 'AtExpr'
 NodeType[NodeType['CustomOpcodeExpr'] = 28] = 'CustomOpcodeExpr'
+NodeType[NodeType['MemberExpr'] = 29] = 'MemberExpr'
 Object.freeze(NodeType)
 
 // 10 档优先级，与 cpp/include/stope/common.hpp 的 OpPrecedence 同序同值
@@ -162,6 +163,7 @@ const PREC = {
   // 调用 ()、取元素 [] 也是二元形式，优先级最高
   [TOK.LParen]: Precedence.Paren,
   [TOK.LBrack]: Precedence.Paren,
+  [TOK.Dot]: Precedence.Paren, // a.m 是 postfix，与 Call/At 同级
 }
 export const binopPrecMap = PREC
 
@@ -576,11 +578,26 @@ export class CustomOpcodeExpr extends Expr {
   }
 }
 
+// member_expr : expr "." ident
+// 中性节点：只记语法事实（谁的哪个成员），降级时机留给 Compiler。
+// 两种产物 container/key 顺序相反，故不复用 AtExpr——见 OQ-11。
+export class MemberExpr extends Expr {
+  constructor(line = -1) {
+    super(line)
+    this.nodeType = NodeType.MemberExpr
+    this.container = null
+    this.name = ''
+  }
+  toStr() {
+    return `${e_(this.container)}.${this.name}`
+  }
+}
+
 // ================================ 序列化：测试用 ================================
 // 严格照抄 cpp/test/test_common.hpp 的 shapeExpr / shapeStmt / shapeProg：
 //   Null / Argc / Bool(true) / Int(31) / Float(1.5) / BinArr[04,01] / Str("a\nb") /
 //   Ident(a) / Args(null) / Unary(Sub, Int(1)) / Bin(Add, Int(1), Int(2)) /
-//   Call(f; Int(1)) / At(a; Int(1)) / Custom(myop; Int(1)) / Err(L-1)
+//   Call(f; Int(1)) / At(a; Int(1)) / Custom(myop; Int(1)) / Member(a; m) / Err(L-1)
 //   ExprStmt(..) / Let[a,b]=Int(1) / Return(Int(1), Int(2)) / Export[a] /
 //   Block{..} / If(c){..}Elif(c){..}Else{..} / While(c){..} /
 //   Assign(l, r) / Break / Continue / Defer(..)
@@ -660,6 +677,8 @@ export function shapeExpr(e) {
       return `At(${shapeExpr(e.container)}${e.keyExprs.map((k) => `; ${shapeExpr(k)}`).join('')})`
     case NodeType.CustomOpcodeExpr:
       return `Custom(${esc(e.opcodeName)}${e.args.map((a) => `; ${shapeExpr(a)}`).join('')})`
+    case NodeType.MemberExpr:
+      return `Member(${shapeExpr(e.container)}; ${esc(e.name)})`
     default:
       return '?' + nodeTypeName(e.nodeType)
   }

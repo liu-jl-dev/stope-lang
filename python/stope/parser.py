@@ -583,6 +583,21 @@ def _parse_at_expr(p: Parser, container, depth: int):
     return e
 
 
+def _parse_member_expr(p: Parser, container, _depth: int):
+    if container is None:
+        return None
+    e = A.MemberExpr(container.line)
+    e.container = container
+    # 进入此处时 cur_token 是 "."，成员名在 peek_token。
+    if p.peek_token.type != TokenType.Ident:
+        p.error(p.peek_token.line, 'expected identifier after ".". ')
+        return e  # 不推进，把后续 token 留给外层
+    p.next_token()  # 到达成员名
+    e.name = p.cur_token.parsed
+    # 成员名是 token 载荷，不递归子表达式（C++ 侧的 (void)depth）。
+    return e
+
+
 # 表在模块加载后一次性填好（与 C++ 的 prefixParseFns / infixParseFns 逐项对应）
 _PREFIX_FNS = {
     TokenType.Ident: _parse_ident_expr,
@@ -609,6 +624,7 @@ _INFIX_FNS = {t: _parse_binary_op_expr for t in (
 )}
 _INFIX_FNS[TokenType.LParen] = _parse_call_expr   # () 函数调用
 _INFIX_FNS[TokenType.LBrack] = _parse_at_expr     # [] 取元素
+_INFIX_FNS[TokenType.Dot] = _parse_member_expr    # . 取成员（postfix）
 
 
 #: 表达式/中缀分发表对外可见（与 nodejs 的 prefixFns / infixFns 同义）

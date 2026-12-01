@@ -16,6 +16,7 @@ local token_mod = require("stope.token")
 local opcode_mod = require("stope.opcode")
 local scope_context = require("stope.scope_context")
 local expr_optim = require("stope.expr_optim")
+local utf = require("stope.utf")
 
 local Compiler = {}
 local MT = { __index = Compiler }
@@ -24,6 +25,29 @@ local NT = ast.NodeType
 local T = token_mod.TokenType
 local Opcode = opcode_mod.Opcode
 local Result = common.Result
+
+-- ==================== `.` 取成员的两种语法糖（OQ-11）====================
+--   Subscript：a.m → a["m"]，即 At(a, String("m"))  —— 默认
+--   Prefix   ：a.m → __obj:at:m[a]，即 At(Ident("__obj:at:m"), a)
+local MemberAccessConfig = {}
+MemberAccessConfig.__index = MemberAccessConfig
+MemberAccessConfig.Mode = { Subscript = 0, Prefix = 1 }
+
+function MemberAccessConfig.new()
+    return setmetatable({
+        mode = MemberAccessConfig.Mode.Subscript,
+        prefix = "__obj:at:",
+    }, MemberAccessConfig)
+end
+
+local function copy_member_access(cfg)
+    local out = MemberAccessConfig.new()
+    if cfg ~= nil then
+        out.mode = cfg.mode
+        out.prefix = cfg.prefix
+    end
+    return out
+end
 
 --- OQ-2：条件是否为「解析期折叠后的字面量常量」；是则按语言真值表给出静态
 --- 真值，否则返回 nil。truthy（expr_optim）是真值表的单一实现，这里只补
@@ -35,10 +59,12 @@ local function const_cond_truth(e)
     return expr_optim.truthy(e)
 end
 
-function Compiler.new(custom)
+--- 尾部可选参数 member_access：nil 时用默认 Subscript / "__obj:at:"。
+function Compiler.new(custom, member_access)
     local self = setmetatable({}, MT)
     self.prog = nil
     self.custom_opcodes = custom -- 可空，只读
+    self.member_access = copy_member_access(member_access)
     self.errors = {}
     self.var_alloc = nil
     self.stack_size_mgr = nil
@@ -59,9 +85,10 @@ function Compiler.new(custom)
     return self
 end
 
-function Compiler:reset(custom)
+function Compiler:reset(custom, member_access)
     self.errors = {}
     self.custom_opcodes = custom
+    self.member_access = copy_member_access(member_access)
 end
 
 -- ---------------- 对外接口 ----------------
@@ -196,6 +223,7 @@ local VISIT_MAP = {
     [NT.CallExpr] = "visit_call_expr",
     [NT.AtExpr] = "visit_at_expr",
     [NT.CustomOpcodeExpr] = "visit_custom_opcode_expr",
+    [NT.MemberExpr] = "visit_member_expr",
 }
 
 function Compiler:visit(n)
@@ -829,6 +857,25 @@ function Compiler:visit_at_expr(x)
     self.stack_size_mgr:dec(#x.key_exprs)
 end
 
+function Compiler:visit_member_expr(x)
+    -- 两种降级都委托已有的 At 路径，顺序不能反。用临时节点走 visit，
+    -- 不消费原 AST（defer 载荷会重编译同一棵树）。
+    if self.member_access.mode == MemberAccessConfig.Mode.Subscript then
+        -- 标识符 token 的 parsed 是 UTF-8 字节串，StringExpr.value 是 UTF-16LE 字节串
+        local key = ast.StringExpr(x.line, utf.utf8_to_utf16(x.name))
+        self:visit(x.container)
+        self:visit(key)
+    else
+        -- Prefix 模式拼的是 UTF-8 + UTF-8，直接喂 IdentExpr
+        local ident = ast.IdentExpr(x.line, self.member_access.prefix .. x.name)
+        self:visit(ident)
+        self:visit(x.container)
+    end
+    self:emit_op(Opcode.At)
+    self:emit_index(1)
+    self.stack_size_mgr:dec(1)
+end
+
 function Compiler:visit_custom_opcode_expr(x)
     if self.custom_opcodes == nil or self.custom_opcodes.opcodes[x.opcode_name] == nil then
         self:error(x.line, string.format('undefined custom opcode "%s". ', x.opcode_name))
@@ -927,5 +974,7 @@ function binary_opcode(op)
     if op == T.Pow then return Opcode.Pow end
     return Opcode.Pop -- 到不了：parser 只会用上面这些 op 构造 BinaryOpExpr
 end
+
+Compiler.MemberAccessConfig = MemberAccessConfig
 
 return Compiler

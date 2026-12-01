@@ -565,6 +565,10 @@ impl Parser {
                     self.next_token();
                     left_expr = self.parse_at_expr(left_expr, depth);
                 }
+                TokenType::Dot => {
+                    self.next_token();
+                    left_expr = self.parse_member_expr(left_expr, depth);
+                }
                 _ => {
                     let line = self.peek_token.line;
                     self.error(line, "no infix parse function for token type. ");
@@ -771,5 +775,19 @@ impl Parser {
             self.error(l, "expected \"]\". ");
         }
         Expr::At { line, container: Box::new(container), key_exprs }
+    }
+
+    /// `expr "." ident`：成员名是 token 载荷，不递归子表达式。
+    /// 进入时 cur_token 是 "."，成员名在 peek_token。
+    fn parse_member_expr(&mut self, container: Expr, _depth: i32) -> Expr {
+        let line = container.line();
+        if self.peek_token.type_ != TokenType::Ident {
+            self.error(self.peek_token.line, "expected identifier after \".\". ");
+            // 不推进，把后续 token 留给外层；名字留空（照 C++ 的失败路径）。
+            return Expr::Member { line, container: Box::new(container), name: String::new() };
+        }
+        self.next_token(); // 到达成员名
+        let name = self.cur_token.parsed.clone();
+        Expr::Member { line, container: Box::new(container), name }
     }
 }

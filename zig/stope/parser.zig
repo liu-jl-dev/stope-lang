@@ -33,7 +33,7 @@ fn binopPrec(t: TokenType) u8 {
         .Add, .Sub => Precedence.add_sub,
         .Mul, .Div, .IDiv, .Mod => Precedence.mul_div,
         .Pow => Precedence.pow,
-        .LParen, .LBrack => Precedence.paren,
+        .LParen, .LBrack, .Dot => Precedence.paren, // a.m 是 postfix，与 Call/At 同级
         else => Precedence.lowest,
     };
 }
@@ -511,6 +511,7 @@ pub const Parser = struct {
         const op = self.cur.typ;
         if (op == .LParen) return self.parseCallExpr(left, depth);
         if (op == .LBrack) return self.parseAtExpr(left, depth);
+        if (op == .Dot) return self.parseMemberExpr(left, depth);
         const line = left.line;
         var prec = binopPrec(op);
         if (op == .Pow) prec -= 1; // ^ 右结合
@@ -558,6 +559,17 @@ pub const Parser = struct {
         } else try self.addError(self.peek.line, "expected \"]\". ");
         return self.newExpr(container.line, .{ .at = .{ .container = container, .keys = try keys.toOwnedSlice(self.alloc) } });
     }
+
+    /// expr "." ident：进入时 cur 是 "."，成员名在 peek（token 载荷，不递归子表达式）。
+    fn parseMemberExpr(self: *Parser, container: *Expr, depth: i32) anyerror!*Expr {
+        _ = depth;
+        if (self.peek.typ != .Ident) {
+            try self.addError(self.peek.line, "expected identifier after \".\". ");
+            return self.newExpr(container.line, .{ .member = .{ .container = container, .name = "" } });
+        }
+        try self.nextToken(); // 到达成员名
+        return self.newExpr(container.line, .{ .member = .{ .container = container, .name = self.cur.parsed } });
+    }
 };
 
 const Stmt = ast.Stmt;
@@ -565,7 +577,7 @@ const Expr = ast.Expr;
 
 fn isInfix(t: TokenType) bool {
     return switch (t) {
-        .Or, .And, .EQ, .NE, .LT, .LE, .GT, .GE, .Add, .Sub, .Mul, .Div, .IDiv, .Mod, .Pow, .LParen, .LBrack => true,
+        .Or, .And, .EQ, .NE, .LT, .LE, .GT, .GE, .Add, .Sub, .Mul, .Div, .IDiv, .Mod, .Pow, .LParen, .LBrack, .Dot => true,
         else => false,
     };
 }

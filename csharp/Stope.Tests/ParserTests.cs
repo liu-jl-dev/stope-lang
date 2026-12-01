@@ -5,7 +5,7 @@ using System.Text;
 namespace Stope.Tests;
 
 /// <summary>
-/// 语法 + 编译器：<c>golden.txt</c>（224 条，<c>cpp/tools/golden.cpp</c> dump）+ 嵌套深度上限。
+/// 语法 + 编译器：<c>golden.txt</c>（229 条，<c>cpp/tools/golden.cpp</c> dump）+ 嵌套深度上限。
 /// <para>
 /// 每条用例断言九件事：AST 形状串、语句行号序列、语法 / 词法错误条数与文案、
 /// 单行产物（<see cref="Data.DumpProgram"/>）、编译状态、编译错误。期望值不手写 ——
@@ -24,7 +24,7 @@ public static class ParserTests
             rep.AddFail("语法", "golden.txt 一条都没读到");
             return;
         }
-        rep.CheckInt("golden.txt", "用例数", 224, cases.Count);
+        rep.CheckInt("golden.txt", "用例数", 229, cases.Count);
         foreach (var rec in cases)
         {
             string id = rec.GetValueOrDefault("ID", "");
@@ -39,6 +39,53 @@ public static class ParserTests
             rep.Check(id, "OUT", rec.GetValueOrDefault("OUT", ""), got.Out);
             rep.Check(id, "CERRS", rec.GetValueOrDefault("CERRS", ""), got.CErrs);
         }
+        RunMemberSugar(rep);
+    }
+
+    /// <summary>
+    /// `.` 取成员语法糖的本地断言。Prefix 模式是编译设置，不进共享 golden
+    /// （golden 只覆盖默认 Subscript 的 F-19..F-23）。用 Data.DumpProgram 单行串
+    /// 逐字节比对：语法糖产物必须和手写等价形式完全相同。
+    /// </summary>
+    private static void RunMemberSugar(Report rep)
+    {
+        string sub = MemberOut("a.m;");
+        rep.Check("M-SUB", "F-19 OUT",
+            "code[PushValue(0) PushString(0) At(1) Pop] vars=1 stack=2 maxRet=0 "
+            + "ints=[] floats=[] strs=[m] binarrs=[] exports=[a:0]", sub);
+        rep.Check("M-SUB", "a.m == a[\"m\"]", sub, MemberOut("a[\"m\"];"));
+        rep.Check("M-SUB", "a.b.c == a[\"b\"][\"c\"]",
+            MemberOut("a.b.c;"), MemberOut("a[\"b\"][\"c\"];"));
+        rep.Check("M-SUB", "a.m = 1 == a[\"m\"] = 1",
+            MemberOut("a.m = 1;"), MemberOut("a[\"m\"] = 1;"));
+        rep.Check("M-SUB", "a.b:c == a[\"b:c\"]",
+            MemberOut("a.b:c;"), MemberOut("a[\"b:c\"];"));
+
+        var pre = new MemberAccessConfig { Mode = MemberAccessConfig.MemberAccessMode.Prefix };
+        rep.Check("M-PREFIX", "a.m == __obj:at:m[a]",
+            MemberOut("a.m;", pre), MemberOut("__obj:at:m[a];", pre));
+        rep.Check("M-PREFIX", "a.b.c == __obj:at:c[__obj:at:b[a]]",
+            MemberOut("a.b.c;", pre), MemberOut("__obj:at:c[__obj:at:b[a]];", pre));
+        var my = new MemberAccessConfig
+        {
+            Mode = MemberAccessConfig.MemberAccessMode.Prefix,
+            Prefix = "my:at:",
+        };
+        rep.Check("M-PREFIX", "自定义前缀 my:at:",
+            MemberOut("a.m;", my), MemberOut("my:at:m[a];", my));
+    }
+
+    private static string MemberOut(string src, MemberAccessConfig? cfg = null)
+    {
+        var lx = new Lexer(src);
+        var ps = new Parser(lx, Cfg);
+        var tree = new Prog();
+        ps.ParseProgram(tree);
+        var outProg = new Program();
+        var c = new Compiler(Cfg, cfg);
+        if (c.Compile(tree, outProg) != Result.Success)
+            throw new Exception("编译失败：" + string.Join("|", c.Errors));
+        return Data.DumpProgram(outProg, Cfg);
     }
 
     public sealed class CaseResult

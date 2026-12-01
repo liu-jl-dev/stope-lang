@@ -11,7 +11,7 @@ const TestUtil = preload("res://test/test_util.gd")
 
 # 编译器测试。契约见 docs/zh-cn/compiler-test-plan.md。
 #
-# 期望值来自 C++ 侧探针 dump 的 test/data/golden.txt（224 条）的
+# 期望值来自 C++ 侧探针 dump 的 test/data/golden.txt（229 条）的
 # CMP / OUT / CERRS 三个字段，走完整 Lexer -> Parser -> Compiler，
 # 比对返回码、Program 序列化串、编译器错误列表。
 
@@ -35,6 +35,48 @@ static func run(rep:TestUtil.Report) -> void:
 			rep.check(id, k, c.get(k, ''), got[k])
 	_check_dup(rep)
 	_check_disasm(rep)
+	_check_member_sugar(rep)
+
+# `.` 取成员语法糖的本地断言。前缀模式是编译设置，不进共享 golden
+# （golden 只覆盖默认 Subscript 的 F-19..F-23）。用 dump_program 单行串逐字节
+# 比对：语法糖产物必须和手写等价形式完全相同。
+static func _check_member_sugar(rep:TestUtil.Report) -> void:
+	var cfg := TestUtil.custom_config()
+	var sub := _member_out('a.m;', cfg)
+	rep.check('M-SUB', 'F-19 OUT',
+		'code[PushValue(0) PushString(0) At(1) Pop] vars=1 stack=2 maxRet=0 '
+		+ 'ints=[] floats=[] strs=[m] binarrs=[] exports=[a:0]', sub)
+	rep.check('M-SUB', 'a.m == a["m"]', sub, _member_out('a["m"];', cfg))
+	rep.check('M-SUB', 'a.b.c == a["b"]["c"]',
+		_member_out('a["b"]["c"];', cfg), _member_out('a.b.c;', cfg))
+	rep.check('M-SUB', 'a.m = 1 == a["m"] = 1',
+		_member_out('a["m"] = 1;', cfg), _member_out('a.m = 1;', cfg))
+	rep.check('M-SUB', 'a.b:c == a["b:c"]',
+		_member_out('a["b:c"];', cfg), _member_out('a.b:c;', cfg))
+
+	var pre_cfg := Compiler.MemberAccessConfig.new()
+	pre_cfg.mode = Compiler.MemberAccessConfig.Mode.Prefix
+	rep.check('M-PREFIX', 'a.m == __obj:at:m[a]',
+		_member_out('__obj:at:m[a];', cfg, pre_cfg), _member_out('a.m;', cfg, pre_cfg))
+	rep.check('M-PREFIX', 'a.b.c == __obj:at:c[__obj:at:b[a]]',
+		_member_out('__obj:at:c[__obj:at:b[a]];', cfg, pre_cfg),
+		_member_out('a.b.c;', cfg, pre_cfg))
+	var my_cfg := Compiler.MemberAccessConfig.new()
+	my_cfg.mode = Compiler.MemberAccessConfig.Mode.Prefix
+	my_cfg.prefix = 'my:at:'
+	rep.check('M-PREFIX', '自定义前缀 my:at:',
+		_member_out('my:at:m[a];', cfg, my_cfg), _member_out('a.m;', cfg, my_cfg))
+
+static func _member_out(src:String, cfg, member_config = null) -> String:
+	var lx := Lexer.Lexer.new(src)
+	var ps := Parser.Parser.new(lx, cfg)
+	ps.const_folding = false
+	var ast := Ast.Prog.new()
+	ps.parse_program(ast)
+	var c := Compiler.Compiler.new(cfg, member_config)
+	var out := TestUtil.new_program()
+	c.compile(ast, out)
+	return TestUtil.esc_(TestUtil.dump_program(out, cfg.opcodes))
 
 static func _one(src:String, fold:bool, pre:Array = []) -> Dictionary:
 	# 前端：Lexer + Parser

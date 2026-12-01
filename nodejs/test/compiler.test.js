@@ -1,4 +1,4 @@
-// 编译器：golden.txt 的 CMP / OUT / CERRS 三个字段（224 条）。
+// 编译器：golden.txt 的 CMP / OUT / CERRS 三个字段（229 条）。
 //
 // OUT 是「单行比对格式」（docs/zh-cn/compiler-test-plan.md §2.3）：
 //   code[PushId(0) PushInt(0) Assign] vars=1 stack=2 maxRet=0 ints=[1] …
@@ -8,7 +8,8 @@ import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import { readGolden } from './golden.js'
 import { runCase, cfg } from './run_case.js'
-import { Compiler } from '../src/compiler.js'
+import { Compiler, MemberAccessConfig } from '../src/compiler.js'
+import { dumpProgram } from './golden.js'
 import { Program } from '../src/program.js'
 import { Prog } from '../src/ast.js'
 import { Lexer } from '../src/lexer.js'
@@ -89,4 +90,50 @@ describe('Compiler：作用域与变量索引', () => {
     assert.equal(c.Compile(tree, p), Result.Error)
     assert.deepEqual(c.errors, ['line 1: duplicate export of "a". '])
   })
+})
+
+// `.` 取成员语法糖：本地断言。Prefix 模式是编译设置，不进共享 golden
+// （golden 只覆盖默认 Subscript 的 F-19..F-23）。用 dumpProgram 单行串逐字节
+// 比对：语法糖产物必须和手写等价形式完全相同。
+describe('Compiler：`.` 取成员语法糖', () => {
+  function memberOut(src, memberCfg = null) {
+    const tree = new Prog()
+    new Parser(new Lexer(src), cfg).ParseProgram(tree)
+    const out = new Program()
+    const c = new Compiler(cfg, memberCfg)
+    assert.equal(c.Compile(tree, out), Result.Success, c.errors.join('|'))
+    return dumpProgram(out, cfg)
+  }
+
+  const sub = memberOut('a.m;')
+  test('F-19 OUT', () => {
+    assert.equal(
+      sub,
+      'code[PushValue(0) PushString(0) At(1) Pop] vars=1 stack=2 maxRet=0 '
+        + 'ints=[] floats=[] strs=[m] binarrs=[] exports=[a:0]',
+    )
+  })
+  test('a.m == a["m"]', () => assert.equal(sub, memberOut('a["m"];')))
+  test('a.b.c == a["b"]["c"]', () =>
+    assert.equal(memberOut('a.b.c;'), memberOut('a["b"]["c"];')))
+  test('a.m = 1 == a["m"] = 1', () =>
+    assert.equal(memberOut('a.m = 1;'), memberOut('a["m"] = 1;')))
+  test('a.b:c == a["b:c"]', () =>
+    assert.equal(memberOut('a.b:c;'), memberOut('a["b:c"];')))
+
+  const pre = new MemberAccessConfig()
+  pre.mode = MemberAccessConfig.Mode.Prefix
+  test('a.m == __obj:at:m[a]', () =>
+    assert.equal(memberOut('a.m;', pre), memberOut('__obj:at:m[a];', pre)))
+  test('a.b.c == __obj:at:c[__obj:at:b[a]]', () =>
+    assert.equal(
+      memberOut('a.b.c;', pre),
+      memberOut('__obj:at:c[__obj:at:b[a]];', pre),
+    ))
+
+  const my = new MemberAccessConfig()
+  my.mode = MemberAccessConfig.Mode.Prefix
+  my.prefix = 'my:at:'
+  test('自定义前缀 my:at:', () =>
+    assert.equal(memberOut('a.m;', my), memberOut('my:at:m[a];', my)))
 })

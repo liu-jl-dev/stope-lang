@@ -436,3 +436,9 @@ console.log('return = ' + state.returns[0])
   [`object-oriented.md`](object-oriented.md)。
 - **宿主侧垃圾回收**：看 [`demo/06-gc.js`](../demo/06-gc.js)（实现拆在 `06-gc/`）与
   [`gc.md`](gc.md)。
+
+## `.` 取成员（两种编译期语法糖）
+
+`a.m` 默认降级为 `a["m"]`；开启 Prefix 模式后降级为 `__obj:at:m[a]`（前缀可配，默认
+`__obj:at:`）。语言不定义对象模型，宿主自行解释产出的标识符。本实现配置入口：`new Compiler(custom, memberAccess)` / `Reset(...)`。
+词法规则、链式与赋值、golden 边界见 [跨实现契约](../../docs/zh-cn/member-sugar.md)。

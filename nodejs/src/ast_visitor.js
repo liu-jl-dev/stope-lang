@@ -42,6 +42,7 @@ const visitMap = {
   [NodeType.CallExpr]: 'onVisitCallExpr',
   [NodeType.AtExpr]: 'onVisitAtExpr',
   [NodeType.CustomOpcodeExpr]: 'onVisitCustomOpcodeExpr',
+  [NodeType.MemberExpr]: 'onVisitMemberExpr',
 }
 
 class ASTVisitor {
@@ -156,6 +157,10 @@ class ASTVisitor {
   }
   onVisitCustomOpcodeExpr(e) {
     for (const a of e.args) this.visit(a)
+  }
+  // name 是字符串载荷，不是 Expr，只有 container 需要下钻。
+  onVisitMemberExpr(e) {
+    this.visit(e.container)
   }
 }
 

@@ -8,6 +8,17 @@ import stope.Ast.*;
 /** 编译器：AST → Program（照搬 python/stope/compiler.py，对齐 cpp/src/compiler.cpp）。
  *  指令流中指令与操作数混排；If/GoTo 的操作数是 opcodes 下标。 */
 public final class Compiler {
+    /** `.` 取成员的两种语法糖配置（OQ-11）。两种模式都只是编译期的名字改写，
+     *  宿主如何解释产物中的标识符由宿主决定，编译器不校验。 */
+    public static final class MemberAccessConfig {
+        public enum Mode {
+            SUBSCRIPT, // 默认：a.m → a["m"]，即 At(a, String("m"))
+            PREFIX,   // a.m → __obj:at:m[a]，即 At(Ident("__obj:at:m"), a)
+        }
+        public Mode mode = Mode.SUBSCRIPT;
+        public String prefix = "__obj:at:"; // Prefix 模式用的前缀，拼在成员名前
+    }
+
     private static final class Deferred {
         final Stmt stmt; final int line; final int orderBaseline;
         Deferred(Stmt s, int l, int o) { stmt = s; line = l; orderBaseline = o; }
@@ -49,10 +60,19 @@ public final class Compiler {
     private boolean stmtTerminates = false;
     private boolean sawBreak = false;
     private int curLine = -1;
+    // `.` 的语法糖配置（默认 Subscript）；跨 compile() 保留，只在构造时设定。
+    private final MemberAccessConfig memberAccess;
 
+    /** 旧调用保持不变：默认 Subscript / "__obj:at:"。 */
     public Compiler(Program out, Opcode.CustomOpcodeConfig cfg) {
+        this(out, cfg, new MemberAccessConfig());
+    }
+
+    /** 尾部可选参数（重载）：换 mode / prefix 即切换降级。 */
+    public Compiler(Program out, Opcode.CustomOpcodeConfig cfg, MemberAccessConfig memberAccess) {
         this.prog = out;
         this.custom = cfg;
+        this.memberAccess = memberAccess;
         resetCompile();
     }
 
@@ -472,6 +492,18 @@ public final class Compiler {
             for (Expr k : x.keys) visitExpr(k);
             emitOp(Opcode.At); emitIndex(x.keys.size());
             stack.dec(x.keys.size());
+        } else if (e instanceof MemberExpr x) {
+            // 两种降级都委托已有的 At 路径，顺序不能反。用临时节点走 visitExpr，
+            // 不消费原 AST（defer 载荷会重编译同一棵树）。
+            if (memberAccess.mode == MemberAccessConfig.Mode.PREFIX) {
+                visitExpr(new IdentExpr(x.line, memberAccess.prefix + x.name));
+                visitExpr(x.container);
+            } else {
+                visitExpr(x.container);
+                visitExpr(new StringExpr(x.line, x.name));
+            }
+            emitOp(Opcode.At); emitIndex(1);
+            stack.dec(1); // container + 1 key 换成 1 个结果
         } else if (e instanceof CustomExpr x) {
             Opcode.CustomOpcode info = custom != null ? custom.find(x.name) : null;
             if (info == null) { addError(curLine, "undefined custom opcode \"" + x.name + "\". "); return; }

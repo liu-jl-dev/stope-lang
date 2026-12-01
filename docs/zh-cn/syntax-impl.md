@@ -41,7 +41,7 @@
 | `cpp/include/stope/token.hpp` | `TokenType`（49 个，含 Dot）、`Token`、`NumberValue` | — |
 | `cpp/include/stope/common.hpp` | `OpPrecedence` 枚举、`Result` 枚举 | 优先级数值在此 |
 | `cpp/include/stope/parser.hpp` | Token 流 → AST（Pratt / 递归下降） | 含全部 prefix/infix 分发表 |
-| `cpp/include/stope/ast.hpp` | `NodeType`（28 个）与各节点结构 | header-only，节点不可拷贝 |
+| `cpp/include/stope/ast.hpp` | `NodeType`（30 个，含 `MemberExpr`）与各节点结构 | header-only，节点不可拷贝 |
 | `cpp/include/stope/parse_binarr.hpp` | 二进制数组字面量内容解析 | 被 `parser.hpp` 以 `parseBinaryArray` 挂进 prefix 表 |
 | `cpp/include/stope/custom_opcode.hpp` | `CustomOpcodeConfig` / `CustomOpcode` | 宿主注册自定义指令 |
 | `cpp/docs/development.md` | 布局 / 构建 / ODR / 行尾 / 文档约定 | 动 `cpp/` 前必读 |
@@ -211,6 +211,7 @@ using InfixParseFn  = AST::Expr* (*)(Parser&, AST::Expr* left);
 | `Or` `And` `EQ` `NE` `LT` `LE` `GT` `GE` `Add` `Sub` `Mul` `Div` `IDiv` `Mod` `Pow` | `parseBinaryOpExpr`（15 个） |
 | `LParen` | `parseCallExpr` |
 | `LBrack` | `parseAtExpr` |
+| `Dot` | `parseMemberExpr`（产中性 `MemberExpr`，降级由 Compiler 决定） |
 
 > `BinopPrecMap` 与 `infixParseFns` 的**键集合完全一致**，所以 `parseExpr` 里
 > `infixParseFns.find(...) == end()` 分支（报 `no infix parse function for token type.`）
@@ -279,7 +280,7 @@ void nextToken() { curTokenIdx = (curTokenIdx + 1) % 2;
 
 | 函数 | 进入时 cur |
 | --- | --- |
-| `parseCallExpr` / `parseAtExpr` | `(` / `[` |
+| `parseCallExpr` / `parseAtExpr` / `parseMemberExpr` | `(` / `[` / `.` |
 | `parseCustomOpcodeExpr` | `Custom` token |
 | `parseArgsExpr` | `args` 关键字 |
 | `parseBinaryOpExpr` | 运算符本身 |
@@ -315,13 +316,13 @@ void nextToken() { curTokenIdx = (curTokenIdx + 1) % 2;
 
 ## 7. AST 节点
 
-`NodeType` 共 **28** 个（`cpp/include/stope/ast.hpp`）：
+`NodeType` 共 **30** 个（`cpp/include/stope/ast.hpp`，`MemberExpr` 为最后一项）：
 
 | 分组 | 成员 |
 | --- | --- |
 | 基类 | `Node` `Prog` `Stmt` `Expr` |
 | 语句 | `ExprStmt` `LetStmt` `ReturnStmt` `ExportStmt` `BlockStmt` `IfStmt` `WhileStmt` `AssignStmt` `BreakStmt` `ContinueStmt` `DeferStmt` |
-| 表达式 | `NullExpr` `BoolExpr` `IntExpr` `FloatExpr` `BinArrExpr` `StringExpr` `IdentExpr` `ArgcExpr` `ArgsExpr` `UnaryOpExpr` `BinaryOpExpr` `CallExpr` `AtExpr` `CustomOpcodeExpr` |
+| 表达式 | `NullExpr` `BoolExpr` `IntExpr` `FloatExpr` `BinArrExpr` `StringExpr` `IdentExpr` `ArgcExpr` `ArgsExpr` `UnaryOpExpr` `BinaryOpExpr` `CallExpr` `AtExpr` `CustomOpcodeExpr` `MemberExpr` |
 
 约束（写测试或新增节点时必须知道）：
 
@@ -707,7 +708,7 @@ ctest --test-dir build                 # 10/10
 | `test_parser` | 708 断言 / 0 失败 / 16 KNOWN / 0 待翻转 / PASSED |
 | `test_lexer` | 292 断言 / 0 失败 / PASSED |
 | `ctest` | 15/15 |
-| NodeType 覆盖 | 26/26（parser 用例实际产生的类型） |
+| NodeType 覆盖 | 28/27（parser 用例实际产生的类型；`MemberExpr` 已纳入） |
 | 编译告警 | `parser.hpp` 在 `-Wall -Wextra` 下零告警；现存告警来自 `lexer.hpp` 的 `-Wsign-compare` |
 
 ### 11.4 测试文件布局

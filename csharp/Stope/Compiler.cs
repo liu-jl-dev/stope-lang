@@ -4,6 +4,21 @@ using System.Collections.Generic;
 namespace Stope;
 
 /// <summary>
+/// `.` 取成员的两种语法糖（OQ-11）。两种模式都只是编译期的名字改写，与对象模型无关：
+/// 宿主拿到产物后如何解释标识符由宿主决定，编译器不校验。前缀以冒号结尾，拼在成员名前。
+/// </summary>
+public sealed class MemberAccessConfig
+{
+    public enum MemberAccessMode { Subscript, Prefix }
+
+    /// <summary>默认 Subscript：a.m → a["m"]；Prefix：a.m → __obj:at:m[a]。</summary>
+    public MemberAccessMode Mode = MemberAccessMode.Subscript;
+
+    /// <summary>Prefix 模式用的前缀（含尾部冒号）。</summary>
+    public string Prefix = "__obj:at:";
+}
+
+/// <summary>
 /// 编译器：把 AST 编译成 <see cref="Program"/>（指令流 + 常量池 + 变量表）——
 /// 端口 <c>cpp/src/compiler.cpp</c>（C++ 为权威实现）。
 /// <para>
@@ -30,6 +45,9 @@ public sealed class Compiler : AstVisitor
 
     /// <summary>自定义指令表，可空、只读（不拥有）。</summary>
     private CustomOpcodeConfig? _customOpcodes;
+
+    /// <summary>`.` 的语法糖配置。默认 Subscript；改 Mode/Prefix 即切换降级。</summary>
+    public MemberAccessConfig MemberAccess = new();
 
     public readonly List<string> Errors = new();
 
@@ -60,13 +78,29 @@ public sealed class Compiler : AstVisitor
     /// <summary>最内层 while 的循环体里是否出现过 break（死循环判定用），按 while 配对保存/恢复。</summary>
     private bool _sawBreak;
 
-    public Compiler(CustomOpcodeConfig? custom = null) => _customOpcodes = custom;
+    public Compiler(CustomOpcodeConfig? custom = null, MemberAccessConfig? memberAccess = null)
+    {
+        _customOpcodes = custom;
+        MemberAccess = CopyMemberAccess(memberAccess);
+    }
 
     /// <summary>与 C++ 的 <c>Compiler::Reset</c> 一致：清错误、换自定义指令表。</summary>
-    public void Reset(CustomOpcodeConfig? custom = null)
+    public void Reset(CustomOpcodeConfig? custom = null, MemberAccessConfig? memberAccess = null)
     {
         Errors.Clear();
         _customOpcodes = custom;
+        MemberAccess = CopyMemberAccess(memberAccess);
+    }
+
+    private static MemberAccessConfig CopyMemberAccess(MemberAccessConfig? cfg)
+    {
+        var copy = new MemberAccessConfig();
+        if (cfg is not null)
+        {
+            copy.Mode = cfg.Mode;
+            copy.Prefix = cfg.Prefix;
+        }
+        return copy;
     }
 
     /// <summary>
@@ -891,6 +925,29 @@ public sealed class Compiler : AstVisitor
         if (isVarArg) EmitIndex(e.Args.Count);
         // 自定义指令没有 callee 入栈，结果仍占 1 格 => dec(参数个数 - 1)
         _stackSizeMgr.Dec(e.Args.Count - 1);
+    }
+
+    public override void OnVisitMemberExpr(MemberExpr e)
+    {
+        // 两种降级都委托给已有的 At 编译路径，只决定「谁在 container 位、谁在 key 位」：
+        //   Subscript：At(a, "m")        ←→ 手写 a["m"]
+        //   Prefix   ：At(prefix+m, a)   ←→ 手写 __obj:at:m[a]
+        // 用临时节点走 Visit()，不消费 e 的子节点（defer 载荷会重编译同一棵树）。
+        if (MemberAccess.Mode == MemberAccessConfig.MemberAccessMode.Subscript)
+        {
+            var key = new StringExpr(e.Line, e.Name);
+            Visit(e.Container);
+            Visit(key);
+        }
+        else
+        {
+            var container = new IdentExpr(e.Line, MemberAccess.Prefix + e.Name);
+            Visit(container);
+            Visit(e.Container);
+        }
+        EmitOp(Opcode.At);
+        EmitIndex(1);
+        _stackSizeMgr.Dec(); // container + 1 key 换成 1 个结果
     }
 
     // ---------------- 小工具 ----------------

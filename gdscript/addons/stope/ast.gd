@@ -19,13 +19,14 @@ const Lexer = preload("res://addons/stope/lexer.gd")
 
 const TokenType = Lexer.Token.Type
 
-# 与 AST::NodeType 同序同值，共 29 项
+# 与 AST::NodeType 同序同值，共 30 项
 enum NodeType {
 	Node, Prog, Stmt, Expr,
 	ExprStmt, LetStmt, ReturnStmt, ExportStmt, BlockStmt, IfStmt, WhileStmt, AssignStmt,
 	BreakStmt, ContinueStmt, DeferStmt,
 	NullExpr, BoolExpr, IntExpr, FloatExpr, BinArrExpr, StringExpr, IdentExpr,
-	ArgcExpr, ArgsExpr, UnaryOpExpr, BinaryOpExpr, CallExpr, AtExpr, CustomOpcodeExpr
+	ArgcExpr, ArgsExpr, UnaryOpExpr, BinaryOpExpr, CallExpr, AtExpr, CustomOpcodeExpr,
+	MemberExpr
 }
 
 # 9 级优先级；与 cpp/stope/common.hpp 的 OpPrecedence 一致
@@ -61,6 +62,7 @@ const binop_prec_map:Dictionary = {
 	# 调用 ()、取元素 [] 也是二元形式，优先级最高
 	TokenType.LParen: Precedence.Paren,
 	TokenType.LBrack: Precedence.Paren,
+	TokenType.Dot: Precedence.Paren,	# a.m 是 postfix，与 Call/At 同级
 }
 
 # 运算符的显示文本（错误信息 / 调试用；节点里的 op 存的是 TokenType，不是这个字符串）
@@ -415,12 +417,23 @@ class CustomOpcodeExpr extends Expr:
 		if args.size() > 0: s = s.substr(0, s.length() - 1)
 		return str(s, ')')
 
+# member_expr : expr "." ident
+# 中性节点：只记语法事实（谁的哪个成员），降级时机留给 Compiler。
+# 两种产物 container/key 顺序相反，故不复用 AtExpr——见 OQ-11。
+class MemberExpr extends Expr:
+	var container:Expr = null
+	var name:String = ''
+	func _init(line_:int = -1) -> void:
+		node_type = NodeType.MemberExpr; line = line_
+	func to_str(_level:int = 0) -> String:
+		return str(Fmt._e(container), '.', name)
+
 # ================================ 序列化：测试用 ================================
 # 严格照抄 cpp/test/test_common.hpp 的 shapeExpr / shapeStmt / shapeProg。
 # 节点写法：
 #   Null / Argc / Bool(true) / Int(31) / Float(1.5) / BinArr[04,01] / Str("a\nb") /
 #   Ident(a) / Args(null) / Unary(Sub, Int(1)) / Bin(Add, Int(1), Int(2)) /
-#   Call(f; Int(1)) / At(a; Int(1)) / Custom(myop; Int(1)) / Err(L-1)
+#   Call(f; Int(1)) / At(a; Int(1)) / Custom(myop; Int(1)) / Member(a; m) / Err(L-1)
 # 语句写法：
 #   ExprStmt(..) / Let[a,b]=Int(1) / Return(Int(1), Int(2)) / Export[a] /
 #   Block{..} / If(c){..}Elif(c){..}Else{..} / While(c){..} /
@@ -521,4 +534,6 @@ static func shape_expr(e) -> String:
 		var d := "Custom(" + Fmt.esc(e.opcode_name)
 		for a in e.args: d += "; " + shape_expr(a)
 		return d + ")"
+	elif t == NodeType.MemberExpr:
+		return "Member(" + shape_expr(e.container) + "; " + Fmt.esc(e.name) + ")"
 	return "?" + Fmt.node_type_name(t)

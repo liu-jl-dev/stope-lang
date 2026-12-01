@@ -24,9 +24,20 @@ import { TokenType } from './token.js'
 import { Opcode, kFirstCustomOpcode } from './opcode.js'
 import { Result } from './common.js'
 import { ASTVisitor } from './ast_visitor.js'
-import { NodeType } from './ast.js'
+import { NodeType, StringExpr, IdentExpr } from './ast.js'
 import { clearProgram } from './program.js'
 import { ConstKind, kindOf, truthy } from './expr_optim.js'
+
+// ==================== `.` 取成员的两种语法糖（OQ-11）====================
+// 两种模式都只是编译期的名字改写，与对象模型无关；宿主拿到产物后如何解释
+// 标识符由宿主决定，编译器不校验。前缀以冒号结尾，拼在成员名前。
+class MemberAccessConfig {
+  constructor() {
+    this.mode = MemberAccessConfig.Mode.Subscript
+    this.prefix = '__obj:at:'
+  }
+}
+MemberAccessConfig.Mode = Object.freeze({ Subscript: 0, Prefix: 1 })
 
 // ====================================================================
 // 作用域
@@ -208,10 +219,16 @@ function constCondTruth(e) {
 }
 
 class Compiler extends ASTVisitor {
-  constructor(custom = null) {
+  constructor(custom = null, memberAccess = null) {
     super()
     this.prog = null // 正在写入的 Program，不拥有
     this.customOpcodes = custom // 可空，只读（不拥有）
+    // `.` 的语法糖配置。默认 Subscript；改 mode/prefix 即切换降级。
+    this.memberAccess = new MemberAccessConfig()
+    if (memberAccess !== null && memberAccess !== undefined) {
+      this.memberAccess.mode = memberAccess.mode
+      this.memberAccess.prefix = memberAccess.prefix
+    }
     this.errors = []
     this.varAlloc = null
     this.stackSizeMgr = null
@@ -239,9 +256,14 @@ class Compiler extends ASTVisitor {
   }
 
   // 与 C++ 的 Compiler::Reset 一致：清错误、换自定义指令表。
-  Reset(custom = null) {
+  Reset(custom = null, memberAccess = null) {
     this.errors = []
     this.customOpcodes = custom
+    this.memberAccess = new MemberAccessConfig()
+    if (memberAccess !== null && memberAccess !== undefined) {
+      this.memberAccess.mode = memberAccess.mode
+      this.memberAccess.prefix = memberAccess.prefix
+    }
   }
 
   // ---------------- 对外接口 ----------------
@@ -886,6 +908,24 @@ class Compiler extends ASTVisitor {
     // 自定义指令没有 callee 入栈，结果仍占 1 格 => dec(参数个数 - 1)
     this.stackSizeMgr.dec(e.args.length - 1)
   }
+  onVisitMemberExpr(e) {
+    // 两种降级都委托给已有的 At 编译路径，只决定「谁在 container 位、谁在 key 位」：
+    //   Subscript：At(a, "m")        ←→ 手写 a["m"]
+    //   Prefix   ：At(prefix+m, a)   ←→ 手写 __obj:at:m[a]
+    // 用临时节点走 visit()，不消费 e 的子节点（defer 载荷会重编译同一棵树）。
+    if (this.memberAccess.mode === MemberAccessConfig.Mode.Subscript) {
+      const key = new StringExpr(e.line, e.name)
+      this.visit(e.container)
+      this.visit(key)
+    } else {
+      const container = new IdentExpr(e.line, this.memberAccess.prefix + e.name)
+      this.visit(container)
+      this.visit(e.container)
+    }
+    this.emitOp(Opcode.At)
+    this.emitIndex(1)
+    this.stackSizeMgr.dec() // container + 1 key 换成 1 个结果
+  }
 
   // ---------------- 小工具 ----------------
   // 标识符 -> 变量槽位索引。没声明过就当作外部变量，登记到文件作用域
@@ -963,6 +1003,7 @@ function binaryOpcode(op) {
 
 export {
   Compiler,
+  MemberAccessConfig,
   VariableAllocator,
   StackSizeManager,
   MinHeap,

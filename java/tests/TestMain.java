@@ -426,6 +426,66 @@ public final class TestMain {
         }
     }
 
+    static String[] compileWithSugar(String src, stope.Compiler.MemberAccessConfig member) {
+        Opcode.CustomOpcodeConfig cfg = makeCfg("main");
+        stope.Lexer lx = new stope.Lexer(src);
+        lx.custom = cfg;
+        stope.Parser ps = new stope.Parser(lx);
+        stope.Ast.Prog tree = new stope.Ast.Prog();
+        ps.parseProgram(tree);
+        stope.Program prog = new stope.Program();
+        stope.Compiler comp = new stope.Compiler(prog, cfg, member);
+        boolean ok = comp.compile(tree, java.util.List.of());
+        return new String[] { Dump.dumpProgram(prog, cfg), String.valueOf(ok), Golden.joinEsc(comp.errors) };
+    }
+
+    /** `.` 取成员的两种语法糖：逐字节一致性锁在本地（Prefix 产物不进共享 golden）。 */
+    static void testMember() {
+        stope.Compiler.MemberAccessConfig def = new stope.Compiler.MemberAccessConfig();
+        stope.Compiler.MemberAccessConfig pre = new stope.Compiler.MemberAccessConfig();
+        pre.mode = stope.Compiler.MemberAccessConfig.Mode.PREFIX;
+
+        { // J-76 默认模式：a.m ≡ a["m"]
+            String[] dot = compileWithSugar("a.m;", def);
+            String[] sub = compileWithSugar("a[\"m\"];", def);
+            check("J-76", "dot 编译", "true", dot[1]);
+            check("J-76", "sub 编译", "true", sub[1]);
+            check("J-76", "a.m ≡ a[\"m\"]", sub[0], dot[0]);
+        }
+        { // J-77 Prefix 模式：a.m ≡ __obj:at:m[a]
+            String[] dot = compileWithSugar("a.m;", pre);
+            String[] write = compileWithSugar("__obj:at:m[a];", pre);
+            check("J-77", "dot 编译", "true", dot[1]);
+            check("J-77", "write 编译", "true", write[1]);
+            check("J-77", "a.m ≡ __obj:at:m[a]", write[0], dot[0]);
+        }
+        { // J-78 前缀可配置
+            stope.Compiler.MemberAccessConfig custom = new stope.Compiler.MemberAccessConfig();
+            custom.mode = stope.Compiler.MemberAccessConfig.Mode.PREFIX;
+            custom.prefix = "my:at:";
+            String[] dot = compileWithSugar("a.x;", custom);
+            String[] write = compileWithSugar("my:at:x[a];", custom);
+            check("J-78", "dot 编译", "true", dot[1]);
+            check("J-78", "write 编译", "true", write[1]);
+            check("J-78", "自定义前缀生效", write[0], dot[0]);
+        }
+        { // J-79 两种模式的产物确实不同
+            String[] sub = compileWithSugar("a.m;", def);
+            String[] pref = compileWithSugar("a.m;", pre);
+            check("J-79", "两模式产物不同", "different", sub[0].equals(pref[0]) ? "same" : "different");
+        }
+        { // J-80 链式 . 在两种模式下各自与手写一致
+            String[] d1 = compileWithSugar("a.b.c;", def);
+            String[] s1 = compileWithSugar("a[\"b\"][\"c\"];", def);
+            check("J-80", "默认链编译", "true|true", "true".equals(d1[1]) && "true".equals(s1[1]) ? "true|true" : "false");
+            check("J-80", "链式默认 ≡ 嵌套下标", s1[0], d1[0]);
+            String[] d2 = compileWithSugar("a.b.c;", pre);
+            String[] s2 = compileWithSugar("__obj:at:c[__obj:at:b[a]];", pre);
+            check("J-80", "Prefix 链编译", "true|true", "true".equals(d2[1]) && "true".equals(s2[1]) ? "true|true" : "false");
+            check("J-80", "链式 Prefix ≡ 嵌套前缀写", s2[0], d2[0]);
+        }
+    }
+
     public static void main(String[] args) {
         testLexer();
         testParser();
@@ -436,6 +496,7 @@ public final class TestMain {
         testVmStepEquiv();
         testVmHost();
         testDepth();
+        testMember();
         System.out.println("断言 " + (passed + failed) + " 条，失败 " + failed + " 条");
         if (failed > 0) System.exit(1);
     }

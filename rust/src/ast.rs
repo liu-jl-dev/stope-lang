@@ -35,7 +35,8 @@ pub fn binop_prec(t: TokenType) -> i32 {
         TokenType::Add | TokenType::Sub => precedence::ADD_SUB,
         TokenType::Mul | TokenType::Div | TokenType::IDiv | TokenType::Mod => precedence::MUL_DIV,
         TokenType::Pow => precedence::POW,
-        TokenType::LParen | TokenType::LBrack => precedence::PAREN,
+        // `.` 是 postfix，与 Call/At 同级（只加 infix 不设优先级会导致 `.` 永不触发）
+        TokenType::LParen | TokenType::LBrack | TokenType::Dot => precedence::PAREN,
         _ => precedence::LOWEST,
     }
 }
@@ -82,6 +83,9 @@ pub enum Expr {
     Call { line: i32, callee: Box<Expr>, args: Vec<Expr> },
     At { line: i32, container: Box<Expr>, key_exprs: Vec<Expr> },
     CustomOpcode { line: i32, opcode_name: String, args: Vec<Expr> },
+    /// `.` 取成员的中性节点：只记语法事实，降级时机留给 Compiler。
+    /// name 是标识符 token 的文本载荷（可带冒号段），不是子表达式。
+    Member { line: i32, container: Box<Expr>, name: String },
 }
 
 impl Expr {
@@ -102,6 +106,7 @@ impl Expr {
             Expr::Call { line, .. } => *line,
             Expr::At { line, .. } => *line,
             Expr::CustomOpcode { line, .. } => *line,
+            Expr::Member { line, .. } => *line,
         }
     }
 }
@@ -286,6 +291,9 @@ pub fn shape_expr(e: &Expr) -> String {
                 s += &shape_expr(a);
             }
             s + ")"
+        }
+        Expr::Member { container, name, .. } => {
+            format!("Member({}; {})", shape_expr(container), esc(name))
         }
     }
 }

@@ -655,6 +655,22 @@ func parseAtExpr(p *Parser, container Node, depth int) Node {
 	return e
 }
 
+// parseMemberExpr `expr "." ident`：成员名是 token 载荷，不递归子表达式。
+// 进入时 CurToken 是 "."，成员名在 PeekToken。
+func parseMemberExpr(p *Parser, container Node, _depth int) Node {
+	if container == nil {
+		return nil
+	}
+	e := &MemberExpr{NodeBase: NodeBase{Line_: container.Line()}, Container: container}
+	if p.PeekToken.Type != TIdent {
+		p.error(p.PeekToken.Line, "expected identifier after \".\". ")
+		return e // 不推进，把后续 token 留给外层
+	}
+	p.nextToken() // 到达成员名
+	e.Name = p.CurToken.Parsed
+	return e
+}
+
 type prefixFn func(p *Parser, depth int) Node
 type infixFn func(p *Parser, left Node, depth int) Node
 
@@ -685,6 +701,7 @@ func init() {
 	} {
 		infixFns[t] = parseBinaryOpExpr
 	}
-	infixFns[TLParen] = parseCallExpr // () 函数调用
-	infixFns[TLBrack] = parseAtExpr   // [] 取元素
+	infixFns[TLParen] = parseCallExpr    // () 函数调用
+	infixFns[TLBrack] = parseAtExpr      // [] 取元素
+	infixFns[TDot] = parseMemberExpr     // . 取成员（postfix）
 }

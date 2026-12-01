@@ -42,6 +42,7 @@ const (
 	NCallExpr
 	NAtExpr
 	NCustomOpcodeExpr
+	NMemberExpr
 )
 
 // Node 所有 AST 节点的公共接口。
@@ -74,7 +75,8 @@ var BinopPrec = map[TokenType]int{
 	TLT: PLessGreater, TLE: PLessGreater, TGT: PLessGreater, TGE: PLessGreater,
 	TAdd: PAddSub, TSub: PAddSub, TMul: PMulDiv, TDiv: PMulDiv,
 	TIDiv: PMulDiv, TMod: PMulDiv, TPow: PPow,
-	TLParen: PParen, TLBrack: PParen,
+	// `.` 是 postfix，与 Call/At 同级：只加 infix 不设优先级会导致 `.` 永不触发
+	TLParen: PParen, TLBrack: PParen, TDot: PParen,
 }
 
 // BinopLiteral 二元运算符的显示文本（to_str 用）。
@@ -258,6 +260,14 @@ type CustomOpcodeExpr struct {
 // BareExpr 解析失败时返回的裸节点（形状串 Err(L行号)）。
 type BareExpr struct{ NodeBase }
 
+// MemberExpr `.` 取成员的中性节点：只记语法事实，降级时机留给 Compiler。
+// Name 是标识符 token 的文本载荷（可带冒号段），不是子表达式。
+type MemberExpr struct {
+	NodeBase
+	Container Node
+	Name      string
+}
+
 // ================================ 形状串（测试用） ================================
 // 严格照抄 cpp/test/test_common.hpp 的 shapeExpr / shapeStmt / shapeProg。
 
@@ -394,6 +404,8 @@ func ShapeExpr(e Node) string {
 			d += "; " + ShapeExpr(a)
 		}
 		return d + ")"
+	case *MemberExpr:
+		return "Member(" + ShapeExpr(n.Container) + "; " + Esc(n.Name) + ")"
 	}
 	return "?" + nodeTypeName(e)
 }
@@ -452,6 +464,8 @@ func nodeTypeName(n Node) string {
 		return "AtExpr"
 	case *CustomOpcodeExpr:
 		return "CustomOpcodeExpr"
+	case *MemberExpr:
+		return "MemberExpr"
 	case *BareExpr:
 		return "Expr"
 	}

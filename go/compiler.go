@@ -171,13 +171,38 @@ func (m *StackSizeManager) dec(n int) { m.size -= n }
 // 时应有的深度，否则 if / 短路运算符会把容量算成各分支深度之和。
 func (m *StackSizeManager) converge(depth int) { m.size = depth }
 
+// ---------------- `.` 取成员的两种语法糖（OQ-11）----------------
+
+// MemberAccessMode 降级模式：
+//   MemberSubscript：a.m → a["m"]，即 At(a, String("m"))
+//   MemberPrefix   ：a.m → __obj:at:m[a]，即 At(Ident("__obj:at:m"), a)
+type MemberAccessMode int
+
+const (
+	MemberSubscript MemberAccessMode = iota
+	MemberPrefix
+)
+
+// MemberAccessConfig `.` 的降级配置。
+type MemberAccessConfig struct {
+	Mode   MemberAccessMode
+	Prefix string // Prefix 模式用的前缀，拼在成员名前；以冒号结尾
+}
+
+// DefaultMemberAccess 默认 Subscript / "__obj:at:"。
+func DefaultMemberAccess() MemberAccessConfig {
+	return MemberAccessConfig{Mode: MemberSubscript, Prefix: "__obj:at:"}
+}
+
 // ---------------- 编译器 ----------------
 
 // Compiler Compiler(custom) → Compile 把 AST 写进一个 Program。
 type Compiler struct {
 	prog          *Program
 	CustomOpcodes *CustomOpcodeConfig
-	Errors        []string
+	// MemberAccess `.` 的语法糖配置（默认 Subscript）。
+	MemberAccess MemberAccessConfig
+	Errors       []string
 	varAlloc      *VariableAllocator
 	stackSizeMgr  *StackSizeManager
 	scopeStack    []Scope
@@ -195,15 +220,25 @@ type Compiler struct {
 	sawBreak bool
 }
 
-// NewCompiler 构造。
-func NewCompiler(custom *CustomOpcodeConfig) *Compiler {
-	return &Compiler{CustomOpcodes: custom, curLine: -1}
+// NewCompiler 构造。尾部可选参数 memberAccess：不传时用默认配置，
+// 旧调用 NewCompiler(custom) 照常编译。
+func NewCompiler(custom *CustomOpcodeConfig, memberAccess ...MemberAccessConfig) *Compiler {
+	c := &Compiler{CustomOpcodes: custom, MemberAccess: DefaultMemberAccess(), curLine: -1}
+	if len(memberAccess) > 0 {
+		c.MemberAccess = memberAccess[0]
+	}
+	return c
 }
 
-// Reset 与 C++ 的 Compiler::Reset 一致：清错误、换自定义指令表。
-func (c *Compiler) Reset(custom *CustomOpcodeConfig) {
+// Reset 与 C++ 的 Compiler::Reset 一致：清错误、换自定义指令表、成员配置回默认。
+// 尾部可选参数 memberAccess 同上。
+func (c *Compiler) Reset(custom *CustomOpcodeConfig, memberAccess ...MemberAccessConfig) {
 	c.Errors = nil
 	c.CustomOpcodes = custom
+	c.MemberAccess = DefaultMemberAccess()
+	if len(memberAccess) > 0 {
+		c.MemberAccess = memberAccess[0]
+	}
 }
 
 // Compile 编译 ast，结果直接写进 out。
@@ -571,6 +606,24 @@ func (c *Compiler) visit(n Node) {
 		c.stackSizeMgr.dec(len(e.KeyExprs))
 	case *CustomOpcodeExpr:
 		c.visitCustomOpcodeExpr(e)
+	case *MemberExpr:
+		// 两种降级都委托已有的 At 路径，顺序不能反。用临时节点走 visit，
+		// 不消费原 AST（defer 载荷会重编译同一棵树）。
+		if c.MemberAccess.Mode == MemberPrefix {
+			ident := &IdentExpr{
+				NodeBase: NodeBase{Line_: e.Line_},
+				Ident:    c.MemberAccess.Prefix + e.Name,
+			}
+			c.visit(ident)
+			c.visit(e.Container)
+		} else {
+			key := &StringExpr{NodeBase: NodeBase{Line_: e.Line_}, Value: e.Name}
+			c.visit(e.Container)
+			c.visit(key)
+		}
+		c.emitOp(OpAt)
+		c.emitIndex(1)
+		c.stackSizeMgr.dec(1) // container + 1 key 换成 1 个结果
 	}
 }
 

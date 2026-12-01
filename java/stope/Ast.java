@@ -84,6 +84,11 @@ public final class Ast {
         public final String name; public final List<Expr> args;
         public CustomExpr(int line, String n, List<Expr> a) { super(line); name = n; args = a; }
     }
+    /** `.` 取成员的中性节点：只记语法事实，降级时机留给 Compiler。name 可带冒号段。 */
+    public static final class MemberExpr extends Expr {
+        public final Expr container; public final String name;
+        public MemberExpr(int line, Expr c, String n) { super(line); container = c; name = n; }
+    }
 
     // ---------------------------------------------------------- Stmt 子类
     public static final class ExprStmt extends Stmt {
@@ -209,6 +214,9 @@ public final class Ast {
                 out.append("Custom(").append(x.name);
                 for (Expr a : x.args) { out.append("; "); expr(a); }
                 out.append(')');
+            } else if (e instanceof MemberExpr x) {
+                out.append("Member("); expr(x.container); // name 是载荷，只有 container 参与遍历
+                out.append("; ").append(x.name).append(')');
             }
         }
 

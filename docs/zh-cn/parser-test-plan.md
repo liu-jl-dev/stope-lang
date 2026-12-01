@@ -241,6 +241,15 @@
 | F-16 | `((((1))));` | `ExprStmt(Int(1))` | 0 |
 | F-17 | `f(a[0]);` | `ExprStmt(Call(Ident(f); At(Ident(a); Int(0))))` | 0 |
 | F-18 | `f() + 1;` | `ExprStmt(Bin(Add, Call(Ident(f)), Int(1)))` | 0 |
+| F-19 | `a.m;` | `ExprStmt(Member(Ident(a); m))` | 0 |
+| F-20 | `a.b.c;` | `ExprStmt(Member(Member(Ident(a); b); c))` | 0 |
+| F-21 | `a:b.c;` | `ExprStmt(Member(Ident(a:b); c))` | 0 |
+| F-22 | `a.b:c;` | `ExprStmt(Member(Ident(a); b:c))` | 0 |
+| F-23 | `a.m = 1;` | `Assign(Member(Ident(a); m), Int(1))` | 0 |
+
+> F-19…F-23 是 `.` 取成员默认（Subscript）模式的跨实现用例，2026-12-01 随
+> 十份同步加入 `golden.txt`（总数 229）。Prefix 模式不进共享 golden，见
+> [`member-sugar.md`](member-sugar.md)。
 
 ### 4.5 K 自定义指令
 

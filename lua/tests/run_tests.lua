@@ -26,6 +26,7 @@ local test_lexer = require("tests.test_lexer")
 local test_binarr = require("tests.test_binarr")
 local test_parser = require("tests.test_parser")
 local test_compiler = require("tests.test_compiler")
+local test_member = require("tests.test_member")
 local test_disasm = require("tests.test_disasm")
 local test_stml = require("tests.test_stml")
 local test_vm = require("tests.test_vm")
@@ -41,6 +42,7 @@ local function main()
         { "二进制数组 + 常量折叠（golden_binarr.txt）", test_binarr.run },
         { "语法（golden.txt）", test_parser.run },
         { "编译器（golden.txt）", test_compiler.run },
+        { "`.` 取成员（本地）", test_member.run },
         { "嵌套深度上限", test_parser.run_depth },
         { "反汇编（golden_disasm.txt）", test_disasm.run },
         { "STML（stml_cases.txt + golden_stml.txt）", test_stml.run },

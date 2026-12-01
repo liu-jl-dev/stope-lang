@@ -24,7 +24,7 @@
 
 import heapq
 
-from .ast import NodeType
+from .ast import IdentExpr, NodeType, StringExpr
 from .ast_visitor import ASTVisitor
 from .common import Result
 from .expr_optim import NotConst, kind_of, truthy
@@ -210,13 +210,36 @@ def const_cond_truth(e):
     return truthy(e)
 
 
+# ==================== `.` 取成员的两种语法糖（OQ-11）====================
+# 两种模式都只是编译期的名字改写，与对象模型无关；宿主拿到产物后如何解释
+# 标识符由宿主决定，编译器不校验。前缀以冒号结尾，拼在成员名前。
+class MemberAccessConfig:
+    class Mode:
+        Subscript = 0  # 默认：a.m → a["m"]，即 At(a, String("m"))
+        Prefix = 1     # a.m → __obj:at:m[a]，即 At(Ident("__obj:at:m"), a)
+
+    def __init__(self):
+        self.mode = self.Mode.Subscript
+        self.prefix = "__obj:at:"
+
+
+def _copy_member_access(cfg):
+    out = MemberAccessConfig()
+    if cfg is not None:
+        out.mode = cfg.mode
+        out.prefix = cfg.prefix
+    return out
+
+
 class Compiler(ASTVisitor):
     """``Compiler(custom=None)`` → :meth:`compile` 把 AST 写进一个 ``Program``。"""
 
-    def __init__(self, custom=None):
+    def __init__(self, custom=None, member_access=None):
         super().__init__()
         self.prog = None              # 正在写入的 Program，不拥有
         self.custom_opcodes = custom  # 可空，只读（不拥有）
+        # `.` 的语法糖配置。默认 Subscript；改 mode/prefix 即切换降级。
+        self.member_access = _copy_member_access(member_access)
         self.errors: list[str] = []
         self.var_alloc = None
         self.stack_size_mgr = None
@@ -234,10 +257,11 @@ class Compiler(ASTVisitor):
         # 最内层 while 体里是否出现过本层 break（死循环判定用；按 while 保存/恢复）
         self.saw_break = False
 
-    def reset(self, custom=None) -> None:
+    def reset(self, custom=None, member_access=None) -> None:
         """与 C++ 的 ``Compiler::Reset`` 一致：清错误、换自定义指令表。"""
         self.errors = []
         self.custom_opcodes = custom
+        self.member_access = _copy_member_access(member_access)
 
     # ---------------- 对外接口 ----------------
     def compile(self, ast, out, pre_exports=()) -> Result:
@@ -872,6 +896,23 @@ class Compiler(ASTVisitor):
             self.emit_index(len(e.args))
         # 自定义指令没有 callee 入栈，结果仍占 1 格 => dec(参数个数 - 1)
         self.stack_size_mgr.dec(len(e.args) - 1)
+
+    def on_visit_member_expr(self, e) -> None:
+        # 两种降级都委托给已有的 At 编译路径，只决定「谁在 container 位、谁在 key 位」：
+        #   Subscript：At(a, "m")        ←→ 手写 a["m"]
+        #   Prefix   ：At(prefix+m, a)   ←→ 手写 __obj:at:m[a]
+        # 用临时节点走 visit()，不消费 e 的子节点（defer 载荷会重编译同一棵树）。
+        if self.member_access.mode == MemberAccessConfig.Mode.Subscript:
+            key = StringExpr(e.line, e.name)
+            self.visit(e.container)
+            self.visit(key)
+        else:
+            container = IdentExpr(e.line, self.member_access.prefix + e.name)
+            self.visit(container)
+            self.visit(e.container)
+        self.emit_op(Opcode.At)
+        self.emit_index(1)
+        self.stack_size_mgr.dec()  # container + 1 key 换成 1 个结果
 
     # ---------------- 小工具 ----------------
     def ident_slot(self, name: str) -> int:

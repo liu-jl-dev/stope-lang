@@ -52,6 +52,7 @@ class ASTVisitor:
 		NodeType.CallExpr: 'on_visit_call_expr',
 		NodeType.AtExpr: 'on_visit_at_expr',
 		NodeType.CustomOpcodeExpr: 'on_visit_custom_opcode_expr',
+		NodeType.MemberExpr: 'on_visit_member_expr',
 	}
 
 	func visit(n) -> void:
@@ -140,3 +141,6 @@ class ASTVisitor:
 		for k in e.key_exprs: visit(k)
 	func on_visit_custom_opcode_expr(e:Ast.CustomOpcodeExpr) -> void:
 		for a in e.args: visit(a)
+	# name 是字符串载荷，不是 Expr，只有 container 需要下钻。
+	func on_visit_member_expr(e:Ast.MemberExpr) -> void:
+		visit(e.container)

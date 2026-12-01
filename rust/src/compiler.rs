@@ -166,9 +166,38 @@ impl StackSizeManager {
     }
 }
 
+// ==================== `.` 取成员的两种语法糖（OQ-11）====================
+// 两种模式都只是编译期的名字改写，与对象模型无关：
+//   Subscript：a.m → a["m"]，即 At(a, String("m"))
+//   Prefix   ：a.m → __obj:at:m[a]，即 At(Ident("__obj:at:m"), a)
+/// 降级模式。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MemberAccessMode {
+    Subscript,
+    Prefix,
+}
+
+/// `.` 的降级配置。Rust 没有默认参数：保留 `new`/`reset` 原签名让旧调用照常
+/// 编译，另给带尾部配置参数的 `new_with_member_access`/`reset_with_member_access`；
+/// 配置本身也是公开字段，可直接改。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MemberAccessConfig {
+    pub mode: MemberAccessMode,
+    /// Prefix 模式用的前缀，拼在成员名前；以冒号结尾。
+    pub prefix: String,
+}
+
+impl Default for MemberAccessConfig {
+    fn default() -> Self {
+        MemberAccessConfig { mode: MemberAccessMode::Subscript, prefix: "__obj:at:".to_string() }
+    }
+}
+
 /// `Compiler(custom)` → `compile` 把 AST 写进一个 `Program`。
 pub struct Compiler {
     custom_opcodes: Option<Rc<CustomOpcodeConfig>>,
+    /// `.` 的语法糖配置（默认 Subscript）。
+    pub member_access: MemberAccessConfig,
     pub errors: Vec<String>,
     var_alloc: VariableAllocator,
     stack_size_mgr: StackSizeManager,
@@ -194,6 +223,7 @@ impl Compiler {
     pub fn new(custom: Option<Rc<CustomOpcodeConfig>>) -> Self {
         Compiler {
             custom_opcodes: custom,
+            member_access: MemberAccessConfig::default(),
             errors: Vec::new(),
             var_alloc: VariableAllocator::default(),
             stack_size_mgr: StackSizeManager::default(),
@@ -207,10 +237,30 @@ impl Compiler {
         }
     }
 
-    /// 与 C++ 的 `Compiler::Reset` 一致：清错误、换自定义指令表。
+    /// 带尾部配置参数的构造（等价于 C++ `Compiler(custom, memberAccess)`）。
+    pub fn new_with_member_access(
+        custom: Option<Rc<CustomOpcodeConfig>>,
+        member_access: MemberAccessConfig,
+    ) -> Self {
+        let mut c = Self::new(custom);
+        c.member_access = member_access;
+        c
+    }
+
+    /// 与 C++ 的 `Compiler::Reset` 一致：清错误、换自定义指令表、成员配置回默认。
     pub fn reset(&mut self, custom: Option<Rc<CustomOpcodeConfig>>) {
+        self.reset_with_member_access(custom, MemberAccessConfig::default());
+    }
+
+    /// 带尾部配置参数的 Reset（等价于 C++ `Reset(custom, memberAccess)`）。
+    pub fn reset_with_member_access(
+        &mut self,
+        custom: Option<Rc<CustomOpcodeConfig>>,
+        member_access: MemberAccessConfig,
+    ) {
         self.errors.clear();
         self.custom_opcodes = custom;
+        self.member_access = member_access;
     }
 
     // ---------------- 对外接口 ----------------
@@ -925,6 +975,28 @@ impl Compiler {
                 }
                 // 自定义指令没有 callee 入栈，结果仍占 1 格 => dec(参数个数 - 1)
                 self.stack_size_mgr.dec(args.len() as i32 - 1);
+            }
+            Expr::Member { line, container, name } => {
+                // 两种降级都委托已有的 At 路径，顺序不能反。用栈上临时节点走
+                // visit_expr，不消费原 AST（defer 载荷会重编译同一棵树）。
+                match self.member_access.mode {
+                    MemberAccessMode::Subscript => {
+                        let key = Expr::Str(*line, name.clone());
+                        self.visit_expr(container, out);
+                        self.visit_expr(&key, out);
+                    }
+                    MemberAccessMode::Prefix => {
+                        let ident = Expr::Ident(
+                            *line,
+                            format!("{}{}", self.member_access.prefix, name),
+                        );
+                        self.visit_expr(&ident, out);
+                        self.visit_expr(container, out);
+                    }
+                }
+                self.emit_op(out, Opcode::At);
+                self.emit_index(out, 1);
+                self.stack_size_mgr.dec(1); // container + 1 key 换成 1 个结果
             }
         }
     }

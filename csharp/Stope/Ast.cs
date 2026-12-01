@@ -39,6 +39,7 @@ public enum AstNodeType
     CallExpr = 26,
     AtExpr = 27,
     CustomOpcodeExpr = 28,
+    MemberExpr = 29,
 }
 
 /// <summary>10 档优先级，与 <c>cpp/include/stope/common.hpp</c> 的 <c>OpPrecedence</c> 同序同值。</summary>
@@ -440,6 +441,21 @@ public sealed class CustomOpcodeExpr : Expr
     }
 }
 
+/// <summary>
+/// <c>member_expr : expr "." ident</c>
+/// 中性节点：只记语法事实（谁的哪个成员），降级时机留给 Compiler。
+/// 两种产物 container/key 顺序相反，故不复用 AtExpr——见 OQ-11。
+/// </summary>
+public sealed class MemberExpr : Expr
+{
+    public Expr? Container;
+    public string Name = "";
+
+    public MemberExpr(int line = -1) : base(AstNodeType.MemberExpr, line) { }
+
+    public override string ToStr(int level = 0) => Text.Of(Container) + "." + Name;
+}
+
 /// <summary>运算符 → 显示文本。只给 <c>ToStr</c> 用；节点里的 <c>Op</c> 存的是 <see cref="TokenType"/>。</summary>
 public static class TokenText
 {
@@ -473,7 +489,7 @@ public static class TokenText
         TokenType.Add or TokenType.Sub => Precedence.AddSub,
         TokenType.Mul or TokenType.Div or TokenType.IDiv or TokenType.Mod => Precedence.MulDiv,
         TokenType.Pow => Precedence.Pow,
-        TokenType.LParen or TokenType.LBrack => Precedence.Paren,
+        TokenType.LParen or TokenType.LBrack or TokenType.Dot => Precedence.Paren, // a.m 是 postfix
         _ => Precedence.Lowest,
     };
 }

@@ -58,6 +58,7 @@ public class AstVisitor
             case AstNodeType.CallExpr: OnVisitCallExpr((CallExpr)n); break;
             case AstNodeType.AtExpr: OnVisitAtExpr((AtExpr)n); break;
             case AstNodeType.CustomOpcodeExpr: OnVisitCustomOpcodeExpr((CustomOpcodeExpr)n); break;
+            case AstNodeType.MemberExpr: OnVisitMemberExpr((MemberExpr)n); break;
 
             default: break; // Node / Stmt / Expr 裸基类：跳过
         }
@@ -183,5 +184,11 @@ public class AstVisitor
     public virtual void OnVisitCustomOpcodeExpr(CustomOpcodeExpr e)
     {
         foreach (var a in e.Args) Visit(a);
+    }
+
+    /// <summary>name 是字符串载荷，不是 Expr，只有 container 需要下钻。</summary>
+    public virtual void OnVisitMemberExpr(MemberExpr e)
+    {
+        Visit(e.Container);
     }
 }

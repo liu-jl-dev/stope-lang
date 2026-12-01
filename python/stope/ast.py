@@ -51,6 +51,7 @@ class NodeType(IntEnum):
     CallExpr = 26
     AtExpr = 27
     CustomOpcodeExpr = 28
+    MemberExpr = 29
 
 
 class Precedence:
@@ -89,6 +90,7 @@ BINOP_PREC = {
     _T.Pow: Precedence.Pow,
     _T.LParen: Precedence.Paren,
     _T.LBrack: Precedence.Paren,
+    _T.Dot: Precedence.Paren,  # a.m 是 postfix，与 Call/At 同级
 }
 
 #: 二元运算符的显示文本（错误信息与 ``to_str`` 用；节点里存的是 TokenType）
@@ -577,11 +579,27 @@ class CustomOpcodeExpr(Expr):
         return s + ")"
 
 
+# member_expr : expr "." ident
+# 中性节点：只记语法事实（谁的哪个成员），降级时机留给 Compiler。
+# 两种产物 container/key 顺序相反，故不复用 AtExpr——见 OQ-11。
+class MemberExpr(Expr):
+    __slots__ = ("container", "name")
+
+    def __init__(self, line: int = -1):
+        super().__init__(line)
+        self.node_type = NodeType.MemberExpr
+        self.container = None
+        self.name = ""
+
+    def to_str(self, level: int = 0) -> str:
+        return "%s.%s" % (_e(self.container), self.name)
+
+
 # ================================ 序列化：测试用 ================================
 # 严格照抄 cpp/test/test_common.hpp 的 shapeExpr / shapeStmt / shapeProg：
 #   Null / Argc / Bool(true) / Int(31) / Float(1.5) / BinArr[04,01] / Str("a\nb") /
 #   Ident(a) / Args(null) / Unary(Sub, Int(1)) / Bin(Add, Int(1), Int(2)) /
-#   Call(f; Int(1)) / At(a; Int(1)) / Custom(myop; Int(1)) / Err(L-1)
+#   Call(f; Int(1)) / At(a; Int(1)) / Custom(myop; Int(1)) / Member(a; m) / Err(L-1)
 #   ExprStmt(..) / Let[a,b]=Int(1) / Return(Int(1), Int(2)) / Export[a] /
 #   Block{..} / If(c){..}Elif(c){..}Else{..} / While(c){..} /
 #   Assign(l, r) / Break / Continue / Defer(..)
@@ -669,6 +687,8 @@ def shape_expr(e) -> str:
     if t == NodeType.CustomOpcodeExpr:
         return "Custom(%s%s)" % (esc(e.opcode_name),
                                  "".join("; " + shape_expr(a) for a in e.args))
+    if t == NodeType.MemberExpr:
+        return "Member(%s; %s)" % (shape_expr(e.container), esc(e.name))
     return "?" + node_type_name(t)
 
 

@@ -679,6 +679,69 @@ fn testDepth(alloc: std.mem.Allocator, rep: *Report) !void {
     }
 }
 
+const MemberCompile = struct { out: []const u8, ok: bool, errs: []const u8 };
+
+fn compileWithSugar(alloc: std.mem.Allocator, src: []const u8, member: stope.compiler.MemberAccessConfig) !MemberCompile {
+    var cfg = try makeCfg(alloc, "main");
+    var lx = stope.Lexer.init(alloc, src);
+    lx.custom = &cfg;
+    var ps = try stope.Parser.init(alloc, &lx);
+    var tree = stope.ast.Prog.init(alloc);
+    try ps.parseProgram(&tree);
+    var prog = stope.program.Program.init(alloc);
+    var comp = try stope.Compiler.initWithMemberAccess(alloc, &prog, &cfg, member);
+    const ok = try comp.compile(&tree, &.{});
+    return .{
+        .out = try dump.dumpProgram(alloc, &prog, &cfg),
+        .ok = ok,
+        .errs = try golden.joinEsc(alloc, comp.errors.items),
+    };
+}
+
+/// `.` 取成员的两种语法糖：逐字节一致性锁在本地（Prefix 产物不进共享 golden）。
+fn testMember(alloc: std.mem.Allocator, rep: *Report) !void {
+    const def: stope.compiler.MemberAccessConfig = .{};
+    const pre = stope.compiler.MemberAccessConfig{ .mode = .prefix };
+
+    { // Z-76 默认模式：a.m ≡ a["m"]
+        const dot = try compileWithSugar(alloc, "a.m;", def);
+        const sub = try compileWithSugar(alloc, "a[\"m\"];", def);
+        rep.check("Z-76", "dot 编译", "true", if (dot.ok) "true" else "false");
+        rep.check("Z-76", "sub 编译", "true", if (sub.ok) "true" else "false");
+        rep.check("Z-76", "a.m ≡ a[\"m\"]", sub.out, dot.out);
+    }
+    { // Z-77 Prefix 模式：a.m ≡ __obj:at:m[a]
+        const dot = try compileWithSugar(alloc, "a.m;", pre);
+        const write = try compileWithSugar(alloc, "__obj:at:m[a];", pre);
+        rep.check("Z-77", "dot 编译", "true", if (dot.ok) "true" else "false");
+        rep.check("Z-77", "write 编译", "true", if (write.ok) "true" else "false");
+        rep.check("Z-77", "a.m ≡ __obj:at:m[a]", write.out, dot.out);
+    }
+    { // Z-78 前缀可配置
+        const custom = stope.compiler.MemberAccessConfig{ .mode = .prefix, .prefix = "my:at:" };
+        const dot = try compileWithSugar(alloc, "a.x;", custom);
+        const write = try compileWithSugar(alloc, "my:at:x[a];", custom);
+        rep.check("Z-78", "dot 编译", "true", if (dot.ok) "true" else "false");
+        rep.check("Z-78", "write 编译", "true", if (write.ok) "true" else "false");
+        rep.check("Z-78", "自定义前缀生效", write.out, dot.out);
+    }
+    { // Z-79 两种模式的产物确实不同
+        const sub = try compileWithSugar(alloc, "a.m;", def);
+        const pref = try compileWithSugar(alloc, "a.m;", pre);
+        rep.check("Z-79", "两模式产物不同", "different", if (std.mem.eql(u8, sub.out, pref.out)) "same" else "different");
+    }
+    { // Z-80 链式 . 在两种模式下各自与手写一致
+        const d1 = try compileWithSugar(alloc, "a.b.c;", def);
+        const s1 = try compileWithSugar(alloc, "a[\"b\"][\"c\"];", def);
+        rep.check("Z-80", "默认链编译", "true|true", if (d1.ok and s1.ok) "true|true" else "false");
+        rep.check("Z-80", "链式默认 ≡ 嵌套下标", s1.out, d1.out);
+        const d2 = try compileWithSugar(alloc, "a.b.c;", pre);
+        const s2 = try compileWithSugar(alloc, "__obj:at:c[__obj:at:b[a]];", pre);
+        rep.check("Z-80", "Prefix 链编译", "true|true", if (d2.ok and s2.ok) "true|true" else "false");
+        rep.check("Z-80", "链式 Prefix ≡ 嵌套前缀写", s2.out, d2.out);
+    }
+}
+
 pub fn main() !void {
     var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     defer arena.deinit();
@@ -698,6 +761,7 @@ pub fn main() !void {
     try testVm(alloc, &rep);
     try testVmHost(alloc, &rep);
     try testVmStepEquiv(alloc, &rep);
+    try testMember(alloc, &rep);
 
     std.debug.print("全部断言 {d}，失败 {d}\n", .{ rep.passed + rep.failed, rep.failed });
     if (rep.failed > 0) std.process.exit(1);

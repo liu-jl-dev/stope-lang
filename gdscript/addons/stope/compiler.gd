@@ -31,9 +31,19 @@ const Result = preload("res://addons/stope/stope_result.gd")
 const TokenType = Lexer.Token.Type
 const Op = Opcode.Opcode
 
+# `.` 取成员的两种语法糖（OQ-11）。配置类内聚在 compiler.gd：本文件不注册
+# class_name，内部类访问不到外层 static func，放到别处会踩这个坑。
+# 两种模式都只是编译期的名字改写：Subscript 默认，Prefix 把成员名拼到前缀后面。
+class MemberAccessConfig:
+	enum Mode { Subscript, Prefix }
+	var mode:int = Mode.Subscript
+	var prefix:String = '__obj:at:'
+
 class Compiler extends "res://addons/stope/ast_visitor.gd".ASTVisitor:
 	var prog:Program.Program			# 正在写入的 Program，不拥有
 	var custom_opcodes:Opcode.CustomOpcodeConfig	# 可空，只读（不拥有）
+	# `.` 的语法糖配置。默认 Subscript；改 mode/prefix 即切换降级。
+	var member_access:MemberAccessConfig
 	var errors:Array[String] = []
 
 	var var_alloc:VariableAllocator
@@ -54,13 +64,23 @@ class Compiler extends "res://addons/stope/ast_visitor.gd".ASTVisitor:
 	# 最内层 while 的循环体里是否有本层 break（死循环判定用）；按 while 配对保存恢复。
 	var saw_break:bool = false
 
-	func _init(custom:Opcode.CustomOpcodeConfig = null) -> void:
+	func _init(custom:Opcode.CustomOpcodeConfig = null,
+			member_config:MemberAccessConfig = null) -> void:
 		custom_opcodes = custom
+		member_access = MemberAccessConfig.new()
+		if member_config != null:
+			member_access.mode = member_config.mode
+			member_access.prefix = member_config.prefix
 
 	# 与 C++ 的 Compiler::Reset 一致：清错误、换自定义指令表。
-	func reset(custom:Opcode.CustomOpcodeConfig = null) -> void:
+	func reset(custom:Opcode.CustomOpcodeConfig = null,
+			member_config:MemberAccessConfig = null) -> void:
 		errors = []
 		custom_opcodes = custom
+		member_access = MemberAccessConfig.new()
+		if member_config != null:
+			member_access.mode = member_config.mode
+			member_access.prefix = member_config.prefix
 
 	# ---------------- 对外接口 ----------------
 	# 编译 ast，结果直接写进 out。有错误时返回 Result.Error 并把 out 复原为空 ——
@@ -602,6 +622,21 @@ class Compiler extends "res://addons/stope/ast_visitor.gd".ASTVisitor:
 		if is_var_arg: _emit_index(len(e.args))
 		# [纠正 3] 自定义指令没有 callee 入栈，结果仍占 1 格 ⇒ dec(参数个数 - 1)
 		stack_size_mgr.dec(len(e.args) - 1)
+	func on_visit_member_expr(e:Ast.MemberExpr) -> void:
+		# 两种降级都委托给已有的 At 编译路径，只决定「谁在 container 位、谁在 key 位」：
+		#   Subscript：At(a, "m")        ←→ 手写 a["m"]
+		#   Prefix   ：At(prefix+m, a)   ←→ 手写 __obj:at:m[a]
+		# 用栈上的临时节点走 visit()，不消费 e 的子节点（defer 载荷会重编译同一棵树）。
+		if member_access.mode == MemberAccessConfig.Mode.Subscript:
+			var key := Ast.StringExpr.new(e.line, e.name)
+			visit(e.container)
+			visit(key)
+		else:
+			var container := Ast.IdentExpr.new(e.line, member_access.prefix + e.name)
+			visit(container)
+			visit(e.container)
+		_emit_op(Op.At); _emit_index(1)
+		stack_size_mgr.dec()		# container + 1 key 换成 1 个结果
 
 	# ---------------- 小工具 ----------------
 	# 标识符 -> 变量槽位索引。没声明过就当作外部变量，登记到文件作用域

@@ -54,6 +54,8 @@ pub const Expr = struct {
         call: struct { callee: *Expr, args: []const *Expr },
         at: struct { container: *Expr, keys: []const *Expr },
         custom: struct { name: []const u8, args: []const *Expr },
+        // `.` 取成员：只记语法事实，降级时机留给 Compiler。name 是 token 载荷，可带冒号段。
+        member: struct { container: *Expr, name: []const u8 },
     };
 };
 
@@ -254,6 +256,13 @@ pub const Shaper = struct {
                     try self.w("; ");
                     try self.expr(a);
                 }
+                try self.w(")");
+            },
+            .member => |m| {
+                try self.w("Member(");
+                try self.expr(m.container); // name 是载荷，只有 container 参与遍历
+                try self.w("; ");
+                try self.w(m.name);
                 try self.w(")");
             },
         }

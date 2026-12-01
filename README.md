@@ -322,6 +322,7 @@ Python 侧另有几处宿主语言语义要兜（`1.0 / 0` 抛异常、`-7 // 2`
 | 语法入门           | [docs/zh-cn/syntax-intro.md](docs/zh-cn/syntax-intro.md)         |
 | 语法教程（由易到难，示例配反汇编） | [docs/zh-cn/syntax-tutorial.md](docs/zh-cn/syntax-tutorial.md) |
 | 完整语法规则与错误文案    | [docs/zh-cn/syntax-reference.md](docs/zh-cn/syntax-reference.md) |
+| `.` 取成员两种语法糖      | [docs/zh-cn/member-sugar.md](docs/zh-cn/member-sugar.md)         |
 | 常量折叠规则         | [docs/zh-cn/constant-folding.md](docs/zh-cn/constant-folding.md) |
 | 各模块对外契约        | [docs/zh-cn/syntax-impl.md](docs/zh-cn/syntax-impl.md)           |
 | 四份跨实现行为契约      | [docs/zh-cn/](docs/zh-cn/) 下的 `*-test-plan.md`                   |

@@ -594,6 +594,21 @@ function parseAtExpr(p, container, depth) {
   return e
 }
 
+function parseMemberExpr(p, container, _depth) {
+  if (container === null) return null
+  const e = new A.MemberExpr(container.line)
+  e.container = container
+  // 进入此处时 curToken 是 "."，成员名在 peekToken。
+  if (p.peekToken.type !== TokenType.Ident) {
+    p.error(p.peekToken.line, 'expected identifier after ".". ')
+    return e // 不推进，把后续 token 留给外层
+  }
+  p.nextToken() // 到达成员名
+  e.name = p.curToken.parsed
+  // 成员名是 token 载荷，不递归子表达式（C++ 侧的 (void)depth）。
+  return e
+}
+
 // 表在模块加载后一次性填好（与 Parser 构造函数里的 registerParseFns 等价）
 prefixFns.set(TokenType.Ident, parseIdentExpr)
 prefixFns.set(TokenType.Null, parseNullExpr)
@@ -630,5 +645,6 @@ for (const t of [
   infixFns.set(t, parseBinaryOpExpr)
 infixFns.set(TokenType.LParen, parseCallExpr) // () 函数调用
 infixFns.set(TokenType.LBrack, parseAtExpr) // [] 取元素
+infixFns.set(TokenType.Dot, parseMemberExpr) // . 取成员（postfix）
 
 export { Parser }

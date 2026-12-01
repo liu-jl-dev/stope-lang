@@ -10,7 +10,7 @@ namespace Stope;
 /// <code>
 /// Null / Argc / Bool(true) / Int(31) / Float(1.5) / BinArr[04,01] / Str("a\nb") /
 /// Ident(a) / Args(null) / Unary(Sub, Int(1)) / Bin(Add, Int(1), Int(2)) /
-/// Call(f; Int(1)) / At(a; Int(1)) / Custom(myop; Int(1)) / Err(L-1)
+/// Call(f; Int(1)) / At(a; Int(1)) / Custom(myop; Int(1)) / Member(a; m) / Err(L-1)
 /// ExprStmt(..) / Let[a,b]=Int(1) / Return(Int(1), Int(2)) / Export[a] /
 /// Block{..} / If(c){..}Elif(c){..}Else{..} / While(c){..} /
 /// Assign(l, r) / Break / Continue / Defer(..)
@@ -162,6 +162,11 @@ public static class Shape
                 var sb = new StringBuilder("Custom(").Append(Format.Esc(n.OpcodeName));
                 foreach (var a in n.Args) sb.Append("; ").Append(Expr(a));
                 return sb.Append(')').ToString();
+            }
+            case AstNodeType.MemberExpr:
+            {
+                var n = (MemberExpr)e;
+                return "Member(" + Expr(n.Container) + "; " + Format.Esc(n.Name) + ")";
             }
             default:
                 return "?" + e.NodeType;

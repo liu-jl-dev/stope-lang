@@ -635,6 +635,21 @@ local function parse_at_expr(p, container, depth)
     return x
 end
 
+--- `expr "." ident`：成员名是 token 载荷（UTF-8 字节串），不递归子表达式。
+--- 进入时 cur_token 是 "."，成员名在 peek_token。
+local function parse_member_expr(p, container, _depth)
+    if container == nil then return nil end
+    local x = ast.MemberExpr(container.line)
+    x.container = container
+    if p.peek_token.type ~= T.Ident then
+        p:error(p.peek_token.line, 'expected identifier after ".". ')
+        return x -- 不推进，把后续 token 留给外层
+    end
+    p:next_token() -- 到达成员名
+    x.name = p.cur_token.parsed
+    return x
+end
+
 -- 分发表一次性填好（与 C++ 的 prefixParseFns / infixParseFns 逐项对应）
 PREFIX_FNS = {
     [T.Ident] = parse_ident_expr,
@@ -658,8 +673,9 @@ for _, t in ipairs({ T.Or, T.And, T.EQ, T.NE, T.LT, T.LE, T.GT, T.GE,
                      T.Add, T.Sub, T.Mul, T.Div, T.IDiv, T.Mod, T.Pow }) do
     INFIX_FNS[t] = parse_binary_op_expr
 end
-INFIX_FNS[T.LParen] = parse_call_expr -- () 函数调用
-INFIX_FNS[T.LBrack] = parse_at_expr   -- [] 取元素
+INFIX_FNS[T.LParen] = parse_call_expr     -- () 函数调用
+INFIX_FNS[T.LBrack] = parse_at_expr       -- [] 取元素
+INFIX_FNS[T.Dot] = parse_member_expr      -- . 取成员（postfix）
 
 Parser.PREFIX_FNS = PREFIX_FNS
 Parser.INFIX_FNS = INFIX_FNS

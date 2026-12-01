@@ -49,6 +49,17 @@ const StackMgr = struct {
     }
 };
 
+// `.` 取成员的两种语法糖（OQ-11）。两种模式都只是编译期的名字改写，
+// 宿主如何解释产物中的标识符由宿主决定，编译器不校验。
+pub const MemberAccessMode = enum {
+    subscript, // 默认：a.m → a["m"]，即 At(a, String("m"))
+    prefix, // a.m → __obj:at:m[a]，即 At(Ident("__obj:at:m"), a)
+};
+pub const MemberAccessConfig = struct {
+    mode: MemberAccessMode = .subscript,
+    prefix: []const u8 = "__obj:at:", // Prefix 模式用的前缀，拼在成员名前
+};
+
 pub const Compiler = struct {
     alloc: std.mem.Allocator,
     prog: *Program,
@@ -64,12 +75,21 @@ pub const Compiler = struct {
     stmt_terminates: bool = false,
     saw_break: bool = false,
     cur_line: i32 = -1,
+    // `.` 的语法糖配置（默认 Subscript）；跨 compile() 保留，只在 init 时设定。
+    member_access: MemberAccessConfig = .{},
 
+    /// 旧调用保持不变：默认 Subscript / "__obj:at:"。
     pub fn init(alloc: std.mem.Allocator, out: *Program, custom: ?*op.CustomOpcodeConfig) !Compiler {
+        return initWithMemberAccess(alloc, out, custom, .{});
+    }
+
+    /// 尾部配置参数：Zig 无默认参数，故用独立入口承载旧调用兼容。
+    pub fn initWithMemberAccess(alloc: std.mem.Allocator, out: *Program, custom: ?*op.CustomOpcodeConfig, member_access: MemberAccessConfig) !Compiler {
         var c = Compiler{
             .alloc = alloc,
             .prog = out,
             .custom = custom,
+            .member_access = member_access,
             .errors = std.ArrayList([]const u8).empty,
             .var_names = std.ArrayList([]const u8).empty,
             .recycled = std.ArrayList(i32).empty,
@@ -689,6 +709,23 @@ pub const Compiler = struct {
                 try self.emitOp(.At);
                 try self.emitIndex(@intCast(a.keys.len));
                 self.stack.dec(@intCast(a.keys.len));
+            },
+            .member => |m| {
+                // 两种降级都委托已有的 At 路径，顺序不能反。用栈上临时节点走
+                // visitExpr()，不消费原 AST（defer 载荷会重编译同一棵树）。
+                if (self.member_access.mode == .prefix) {
+                    const full_name = try std.fmt.allocPrint(self.alloc, "{s}{s}", .{ self.member_access.prefix, m.name });
+                    const container = ast.Expr{ .line = e.line, .data = .{ .ident_expr = full_name } };
+                    try self.visitExpr(&container);
+                    try self.visitExpr(m.container);
+                } else {
+                    const key = ast.Expr{ .line = e.line, .data = .{ .string_expr = m.name } };
+                    try self.visitExpr(m.container);
+                    try self.visitExpr(&key);
+                }
+                try self.emitOp(.At);
+                try self.emitIndex(1);
+                self.stack.dec(1); // container + 1 key 换成 1 个结果
             },
             .custom => |c| {
                 var info: ?op.CustomOpcode = null;

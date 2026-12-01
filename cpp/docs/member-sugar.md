@@ -1,6 +1,7 @@
-# `.` 取成员：两种编译期语法糖（C++ 实现）
+# `.` 取成员：两种编译期语法糖（C++ 实现笔记）
 
 > 对应 `demo/07-member-sugar.cpp`（目标 `demo07`，只编译 + 反汇编，不跑 VM）。
+> 跨实现契约见 [`docs/zh-cn/member-sugar.md`](../../docs/zh-cn/member-sugar.md)；
 > 设计定夺见 [`docs/zh-cn/open-questions.md`](../../docs/zh-cn/open-questions.md) OQ-11。
 
 ## 一句话
@@ -29,7 +30,7 @@ Stope 语言本身**没有对象模型**，也没有「字段访问」语义。`
 2. **两种模式产物逐字节一致于各自的手写形式**。默认模式与 `a["name"]` 相同，
    前缀模式与 `__obj:at:name[a]`（含给定的前缀）相同。`test_compiler.cpp` 的
    C-76…C-80 用完整 Program 序列化锁死这条契约；`demo07` 可目视核对。
-   带前缀的产物**不进跨实现共享 golden**（其余九份尚未实现此语法）。
+   带前缀的产物**不进跨实现共享 golden**（golden 基准固定默认模式）。
 
 前缀由编译设置提供、默认 `__obj:at:`（含尾部冒号），可改成任意字符串（如
 `my:at:`）。词法支持多段冒号标识符， `__obj:at:name` 是合法标识符。宿主拿到的
@@ -84,9 +85,11 @@ compiler2.Compile(tree, out);
 ```
 
 跑 `cmake --build build --target demo07 && ./build/demo07` 看两种产物的实际反汇编。
+`demo07` 的定位是教程；完整输出已贴在[跨实现契约文档](../../docs/zh-cn/member-sugar.md)的「demo07 完整输出」一节。
 
 ## 落地范围
 
-本次只在 **C++** 实现：Lexer / Parser / AST / Compiler / 本地测试 / demo07。
-跨实现文档（语法参考、porting-guide 等）与共享 golden **未改**——其余九份
-尚未实现 `.`，改共享数据会击穿它们的测试。等决定十份同步时再统一。
+两种语法糖已在**十份实现**全部落地：Lexer / Parser / AST / Compiler / 本地测试；
+`demo07` 是 C++ 侧的教学示例。共享 `golden.txt` 新增 F-19…F-23 五条默认模式
+用例（总数 229），Prefix 模式仍由各实现本地单测守门。跨实现契约见
+[`docs/zh-cn/member-sugar.md`](../../docs/zh-cn/member-sugar.md)。

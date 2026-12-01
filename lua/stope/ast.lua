@@ -18,7 +18,7 @@ ast.NodeType = {
     NullExpr = 15, BoolExpr = 16, IntExpr = 17, FloatExpr = 18, BinArrExpr = 19,
     StringExpr = 20, IdentExpr = 21, ArgcExpr = 22, ArgsExpr = 23,
     UnaryOpExpr = 24, BinaryOpExpr = 25, CallExpr = 26, AtExpr = 27,
-    CustomOpcodeExpr = 28,
+    CustomOpcodeExpr = 28, MemberExpr = 29,
 }
 local NT = ast.NodeType
 
@@ -36,7 +36,8 @@ ast.BINOP_PREC = {
     [T.LT] = 4, [T.LE] = 4, [T.GT] = 4, [T.GE] = 4,
     [T.Add] = 5, [T.Sub] = 5, [T.Mul] = 6, [T.Div] = 6,
     [T.IDiv] = 6, [T.Mod] = 6, [T.Pow] = 7,
-    [T.LParen] = 9, [T.LBrack] = 9,
+    -- `.` 是 postfix，与 Call/At 同级：只加 infix 不设优先级会导致 `.` 永不触发
+    [T.LParen] = 9, [T.LBrack] = 9, [T.Dot] = 9,
 }
 
 --- 二元运算符的显示文本（错误信息与 to_str 用）。
@@ -162,6 +163,12 @@ end
 
 function ast.CustomOpcodeExpr(line)
     return { line = line or -1, nt = NT.CustomOpcodeExpr, opcode_name = "", args = {} }
+end
+
+--- `.` 取成员的中性节点：name 是标识符 token 的文本载荷（UTF-8 字节串，可带冒号段），
+--- 降级时机留给编译器。
+function ast.MemberExpr(line)
+    return { line = line or -1, nt = NT.MemberExpr, container = nil, name = "" }
 end
 
 --- 失败路径返回的裸 Expr：nt = NT.Expr，line 恒为 -1（形状 Err(L-1)）。
@@ -309,6 +316,8 @@ function ast.shape_expr(x)
         local parts = { esc8(x.opcode_name) }
         for _, a in ipairs(x.args) do parts[#parts + 1] = ast.shape_expr(a) end
         return "Custom(" .. join(parts, "; ") .. ")"
+    elseif t == NT.MemberExpr then
+        return "Member(" .. ast.shape_expr(x.container) .. "; " .. esc8(x.name) .. ")"
     end
     return "?" .. ast.node_type_name(t)
 end
@@ -319,7 +328,7 @@ local NODE_TYPE_NAMES = {
     "BreakStmt", "ContinueStmt", "DeferStmt", "NullExpr", "BoolExpr",
     "IntExpr", "FloatExpr", "BinArrExpr", "StringExpr", "IdentExpr",
     "ArgcExpr", "ArgsExpr", "UnaryOpExpr", "BinaryOpExpr", "CallExpr",
-    "AtExpr", "CustomOpcodeExpr",
+    "AtExpr", "CustomOpcodeExpr", "MemberExpr",
 }
 
 function ast.node_type_name(t)

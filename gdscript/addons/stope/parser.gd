@@ -75,6 +75,7 @@ class Parser:
 			_infix_fns[t] = parse_binary_op_expr
 		_infix_fns[TokenType.LParen] = parse_call_expr		# () 函数调用
 		_infix_fns[TokenType.LBrack] = parse_at_expr		# [] 取元素
+		_infix_fns[TokenType.Dot] = parse_member_expr		# . 取成员（postfix）
 
 	func parse_program(prog:Ast.Prog) -> void: parse_prog(prog, true, 1)
 
@@ -510,6 +511,19 @@ class Parser:
 			p.next_token()	# 跳过 ]
 		else:	# 缺 "]" 时不推进，避免吞掉后面的 token
 			p.error(p.peek_token.line, 'expected "]". ')
+		return e
+
+	static func parse_member_expr(p:Parser, container, _depth:int) -> Ast.Expr:
+		if container == null: return null
+		var e := Ast.MemberExpr.new(container.line)
+		e.container = container
+		# 进入此处时 cur_token 是 "."，成员名在 peek_token。
+		if p.peek_token.type != TokenType.Ident:
+			p.error(p.peek_token.line, 'expected identifier after ".". ')
+			return e	# 不推进，把后续 token 留给外层
+		p.next_token()	# 到达成员名
+		e.name = p.cur_token.parsed
+		# 成员名是 token 载荷，不递归子表达式（C++ 侧的 (void)depth）。
 		return e
 
 	# ---------------- 分发表 ----------------
