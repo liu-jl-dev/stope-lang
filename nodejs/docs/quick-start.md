@@ -68,6 +68,7 @@ node demo/01-quick-start.js   # 编译 + 运行
 node demo/02-stml.js          # 只解析 STML
 node demo/03-custom-opcode.js # 只编译 + 反汇编
 node demo/04-pre-export.js    # 预导出：形参先进作用域
+node demo/07-member-sugar.js  # `.` 取成员：只编译 + 反汇编
 ```
 
 `01` 的完整输出（本文所有输出都是实际跑出来的，末尾空白已裁掉）：
@@ -442,3 +443,7 @@ console.log('return = ' + state.returns[0])
 `a.m` 默认降级为 `a["m"]`；开启 Prefix 模式后降级为 `__obj:at:m[a]`（前缀可配，默认
 `__obj:at:`）。语言不定义对象模型，宿主自行解释产出的标识符。本实现配置入口：`new Compiler(custom, memberAccess)` / `Reset(...)`。
 词法规则、链式与赋值、golden 边界见 [跨实现契约](../../docs/zh-cn/member-sugar.md)。
+
+可运行对照见 [`demo/07-member-sugar.js`](../demo/07-member-sugar.js)
+（`node demo/07-member-sugar.js`）：同一份源码在两种模式下的反汇编、手写形式的逐字节
+对照、以及自定义前缀 `my:at:`；只编译 + 反汇编，不启动 VM。

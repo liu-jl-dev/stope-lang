@@ -86,7 +86,7 @@ assert!(text.contains("PushInt"));
 
 ## 下一步
 
-- 六个示例：`cargo run --bin demo01` … `demo06`（清单见 [`../README.md`](../README.md)）；
+- 七个示例：`cargo run --bin demo01` … `demo07`（清单见 [`../README.md`](../README.md)）；
 - 配套教程：STML 见 [`stml.md`](stml.md)，自定义指令见 [`custom-opcode.md`](custom-opcode.md)，
   宿主侧面向对象见 [`object-oriented.md`](object-oriented.md)，垃圾回收见 [`gc.md`](gc.md)；
 - 预导出（demo04）：[`../docs/zh-cn/pre-export.md`](../docs/zh-cn/pre-export.md)；
@@ -95,5 +95,10 @@ assert!(text.contains("PushInt"));
 ## `.` 取成员（两种编译期语法糖）
 
 `a.m` 默认降级为 `a["m"]`；开启 Prefix 模式后降级为 `__obj:at:m[a]`（前缀可配，默认
-`__obj:at:`）。语言不定义对象模型，宿主自行解释产出的标识符。本实现配置入口：`Compiler::new_with_member_access(custom, cfg)` / `reset_with_member_access(...)`。
+`__obj:at:`）。语言不定义对象模型，宿主自行解释产出的标识符。本实现配置入口：`Compiler::new_with_member_access(custom, cfg)` / `reset_with_member_access(...)`，
+`cfg` 用 `MemberAccessConfig { mode: MemberAccessMode::Prefix, prefix: ... }`（`Default` 为
+Subscript + `__obj:at:`）；反汇编用 `stope::disasm_no_custom(&program)`。
+
+完整对照（两种模式 + 手写等价形式 + 自定义前缀，只编译 + 反汇编、不启动 VM）：
+`cargo run --bin demo07`，源码见 [`../src/bin/demo07.rs`](../src/bin/demo07.rs)。
 词法规则、链式与赋值、golden 边界见 [跨实现契约](../../docs/zh-cn/member-sugar.md)。

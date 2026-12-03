@@ -15,7 +15,8 @@ java/
 │   └── BasicVM.java
 ├── tests/                      # 测试跑器（读 gdscript/test/data/ 的 golden）
 │   ├── Golden.java / Dump.java / TestMain.java
-├── demo/                       # 01 编译运行 / 02 STML / 03 自定义指令 / 04 预导出
+├── demo/                       # 01 编译运行 / 02 STML / 03 自定义指令 / 04 预导出 / 07 成员语法糖
+│   └── Demo07.java             # demo07：两种语法糖 + 手写对照（只编译 + 反汇编）
 └── docs/                       # 用法文档
 ```
 
@@ -26,10 +27,11 @@ java/
 ```bash
 bash java/run-tests.sh          # 编译 + 全部 golden 与 VM 用例
 bash java/build.sh              # 只编译
-java -cp java/out demo.Demo01   # 四个 demo（01..04）
+java -cp java/out demo.Demo01   # 五个 demo（01/02/03/04/07）
+java -cp java/out demo.Demo07   # 成员语法糖 demo07（只编译 + 反汇编）
 ```
 
-**3156 条断言全绿**：词法 612、语法 1344、编译 448、反汇编 12、STML 632、VM 96 + step/run 等价与宿主函数；四个 demo 可运行。
+**3156 条断言全绿**：词法 612、语法 1344、编译 448、反汇编 12、STML 632、VM 96 + step/run 等价与宿主函数；五个 demo 可运行（含 demo07）。
 
 ## 语义对齐要点
 

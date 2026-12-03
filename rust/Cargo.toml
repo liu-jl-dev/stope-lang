@@ -31,3 +31,7 @@ path = "src/bin/demo05/main.rs"
 [[bin]]
 name = "demo06"
 path = "src/bin/demo06/main.rs"
+
+[[bin]]
+name = "demo07"
+path = "src/bin/demo07.rs"

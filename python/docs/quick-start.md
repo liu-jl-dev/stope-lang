@@ -31,6 +31,7 @@ python python/demo/01-quick-start.py     # 编译 + 运行：反汇编 + 求和�
 python python/demo/02-stml.py            # 只解析 STML
 python python/demo/03-custom-opcode.py   # 自定义指令：只编译 + 反汇编
 python python/demo/04-pre-export.py      # 预导出：形参先进作用域
+python python/demo/07-member-sugar.py    # `.` 取成员：只编译 + 反汇编
 ```
 
 四个 demo 的目的是**教用法**：输出以可读为准，不追求与另外四套实现逐字节相同。
@@ -363,3 +364,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "pyt
 `a.m` 默认降级为 `a["m"]`；开启 Prefix 模式后降级为 `__obj:at:m[a]`（前缀可配，默认
 `__obj:at:`）。语言不定义对象模型，宿主自行解释产出的标识符。本实现配置入口：`Compiler(custom, member_access)` / `reset(...)`。
 词法规则、链式与赋值、golden 边界见 [跨实现契约](../../docs/zh-cn/member-sugar.md)。
+
+可运行对照见 [`demo/07-member-sugar.py`](../demo/07-member-sugar.py)
+（`py python/demo/07-member-sugar.py`）：同一份源码在两种模式下的反汇编、手写形式的
+逐字节对照、以及自定义前缀 `my:at:`；只编译 + 反汇编，不启动 VM。
+`MemberAccessConfig` / `MemberAccessMode` 从 `stope` 顶层导入。

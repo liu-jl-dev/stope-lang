@@ -87,6 +87,23 @@ defer 载荷会重编译 AST，所以临时节点由编译器自己构造、不�
 - `demo07` 是**教程**：它编译同一份源码两次，打印两种模式的反汇编，不跑 VM。
   重新生成下面的输出：`cmake --build cpp/build --target demo07 && ./cpp/build/demo07`。
 
+### 各实现 demo07 运行命令
+
+| 实现 | 命令 |
+| --- | --- |
+| C++ | `cmake --build cpp/build --target demo07 && ./cpp/build/demo07` |
+| GDScript | `godot --headless --path gdscript res://demo/demo_07.tscn` |
+| Node.js | `cd nodejs && node demo/07-member-sugar.js` |
+| C# | `dotnet run --project csharp/demo/07-member-sugar` |
+| Python | `py python/demo/07-member-sugar.py` |
+| Rust | `cd rust && cargo run --bin demo07` |
+| Lua | `lua lua/demo/07-member-sugar.lua` |
+| Go | `cd go && go run ./cmd/demo07` |
+| Zig | `cd zig && zig build --build-file build.zig demo07` |
+| Java | `bash java/build.sh && java -cp java/out demo.Demo07` |
+
+各实现输出以教学清晰为准，不要求逐字节相同；本节下方保留 C++ 的完整输出作为规范样例。
+
 ### demo07 完整输出
 
 ```text

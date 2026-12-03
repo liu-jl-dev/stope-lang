@@ -48,6 +48,7 @@ cargo run --bin demo03   # 自定义指令：登记 / 编译 / 反汇编
 cargo run --bin demo04   # 预导出（preExports）+ STML 的 text_line 起始行
 cargo run --bin demo05   # 宿主侧面向对象：Handle 缝 + 手动生命周期
 cargo run --bin demo06   # 宿主侧垃圾回收：引用计数级联 + 标记清除
+cargo run --bin demo07   # `.` 取成员：两种语法糖 + 手写对照（只编译 + 反汇编）
 ```
 
 ## 模块清单
@@ -68,7 +69,7 @@ cargo run --bin demo06   # 宿主侧垃圾回收：引用计数级联 + 标记�
 | `src/basic_vm.rs`       | 参考执行器（33 条指令 + `set_opcode`，**不是标准**）      |
 | `src/common.rs`         | int64 回绕 / 向零除 / `int_pow`；浮点统一入口            |
 | `src/utf.rs`            | `fmt_g`（printf %g）/ `esc` / `fmt_bytes`                |
-| `src/bin/demo01..04.rs`、`src/bin/demo05/`、`src/bin/demo06/` | 六个 demo                                                |
+| `src/bin/demo01..04.rs`、`src/bin/demo07.rs`、`src/bin/demo05/`、`src/bin/demo06/` | 七个 demo                                         |
 | `tests/`                | golden 驱动测试 + VM 自写断言                            |
 
 更多上手示例见 [`docs/quick-start.md`](docs/quick-start.md)；解析 STML（demo02）见
@@ -77,4 +78,5 @@ cargo run --bin demo06   # 宿主侧垃圾回收：引用计数级联 + 标记�
 [`../docs/zh-cn/pre-export.md`](../docs/zh-cn/pre-export.md)；宿主侧面向对象（demo05，
 含 Rust 内存管理与手动生命周期的关系）见
 [`docs/object-oriented.md`](docs/object-oriented.md)；宿主侧垃圾回收（demo06，
-含 `&mut State` 独占借用下的快照根扫描）见 [`docs/gc.md`](docs/gc.md)。
+含 `&mut State` 独占借用下的快照根扫描）见 [`docs/gc.md`](docs/gc.md)；`.` 的两种编译期语法糖（默认 Subscript / 可配前缀的 Prefix，只编译 + 反汇编）见
+[`src/bin/demo07.rs`](src/bin/demo07.rs) 与 [跨实现契约](../docs/zh-cn/member-sugar.md)。

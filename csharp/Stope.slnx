@@ -8,5 +8,6 @@
     <Project Path="demo/04-pre-export/04-pre-export.csproj" />
     <Project Path="demo/05-object/05-object.csproj" />
     <Project Path="demo/06-gc/06-gc.csproj" />
+    <Project Path="demo/07-member-sugar/07-member-sugar.csproj" />
   </Folder>
 </Solution>

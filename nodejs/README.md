@@ -20,7 +20,7 @@ Stope 语言的 Node.js 实现。**零第三方依赖**，测试用 Node 内置�
 
 无需 `npm install` —— 这个包没有任何依赖。
 
-想先看效果就跑四个 demo（demo 只在仓库里，发布的包不含 `demo/`）：
+想先看效果就跑 demo（demo 只在仓库里，发布的包不含 `demo/`）：
 
 ```bash
 node demo/01-quick-start.js     # 编译 + 运行：反汇编 + 求和结果
@@ -29,6 +29,7 @@ node demo/03-custom-opcode.js   # 自定义指令：只编译 + 反汇编
 node demo/04-pre-export.js      # 预导出：宿主先塞形参，再编译函数体
 node demo/05-object.js          # 宿主侧面向对象：Handle 缝 + 手动生命周期
 node demo/06-gc.js              # 宿主侧垃圾回收：引用计数级联 + 标记清除
+node demo/07-member-sugar.js    # `.` 取成员两种语法糖：只编译 + 反汇编
 ```
 
 demo 的输出以可读为准，不追求跨实现逐字节相同 —— 八份 demo 现在大致一致，但那是
@@ -106,7 +107,8 @@ nodejs/
 │   ├── 05-object/             # 同上多文件拆分：object / classes / object_manager /
 │   │                          #   runtime / doc_visitor / api（对应 cpp/demo/05-object/）
 │   ├── 06-gc.js               # 宿主侧垃圾回收（入口；实现拆在 06-gc/）
-│   └── 06-gc/                 # 同上多文件拆分（对应 cpp/demo/06-gc/）
+│   ├── 06-gc/                 # 同上多文件拆分（对应 cpp/demo/06-gc/）
+│   └── 07-member-sugar.js     # `.` 取成员两种语法糖：只编译 + 反汇编（对应 cpp/demo/07）
 ├── test/
 │   ├── smoke.test.js     # 工程自检：ESM / 零依赖 / exports 不悬空
 │   ├── helpers.js        # lexer 的断言族（对应 C++ 的 EXPECT_* 宏）

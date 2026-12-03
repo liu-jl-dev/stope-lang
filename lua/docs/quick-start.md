@@ -27,6 +27,7 @@ lua lua/demo/01-quick-start.lua         # 编译 + 运行：反汇编 + 求和�
 lua lua/demo/02-stml.lua                # 只解析 STML
 lua lua/demo/03-custom-opcode.lua       # 自定义指令：只编译 + 反汇编
 lua lua/demo/04-pre-export.lua          # 预导出：形参先进作用域
+lua lua/demo/07-member-sugar.lua        # `.` 取成员：两种语法糖 + 手写对照（只编译 + 反汇编）
 ```
 
 `01` 的输出（节选）：
@@ -156,5 +157,10 @@ end
 ## `.` 取成员（两种编译期语法糖）
 
 `a.m` 默认降级为 `a["m"]`；开启 Prefix 模式后降级为 `__obj:at:m[a]`（前缀可配，默认
-`__obj:at:`）。语言不定义对象模型，宿主自行解释产出的标识符。本实现配置入口：`Compiler.new(custom, member_access)` / `reset(...)`。
+`__obj:at:`）。语言不定义对象模型，宿主自行解释产出的标识符。本实现配置入口：`Compiler.new(custom, member_access)` / `reset(...)`，
+`member_access` 用 `stope.compiler.MemberAccessConfig.new()`，改 `mode` / `prefix` 字段
+（编译器内部按 `prefix .. name` 拼出导出标识符）；反汇编用 `stope.disasm_no_custom(program)`。
+
+完整对照（两种模式 + 手写等价形式 + 自定义前缀，只编译 + 反汇编、不启动 VM）：
+`lua lua/demo/07-member-sugar.lua`，源码见 [`../demo/07-member-sugar.lua`](../demo/07-member-sugar.lua)。
 词法规则、链式与赋值、golden 边界见 [跨实现契约](../../docs/zh-cn/member-sugar.md)。

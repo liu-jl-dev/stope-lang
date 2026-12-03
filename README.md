@@ -226,7 +226,7 @@ cd cpp
 cmake -B build -G "MinGW Makefiles"
 cmake --build build
 ctest --test-dir build
-./build/demo01.exe                        # 编译 + 运行；还有 demo02 STML / demo03 自定义指令 / demo04 预导出 / demo05 宿主对象 / demo06 宿主侧 GC
+./build/demo01.exe                        # 编译 + 运行；还有 demo02 STML / demo03 自定义指令 / demo04 预导出 / demo05 宿主对象 / demo06 宿主侧 GC / demo07 两种语法糖
 cmake --build build --target gen-golden   # 重生成 GDScript 侧的期望值，不属于 ctest
 ```
 
@@ -252,6 +252,7 @@ godot --headless --path gdscript --script res://test/run_tests.gd
 godot --headless --path gdscript res://demo/demo_01.tscn
 godot --headless --path gdscript res://demo/demo_02.tscn
 godot --headless --path gdscript res://demo/demo_03.tscn
+godot --headless --path gdscript res://demo/demo_07.tscn   # `.` 两种语法糖（只编译 + 反汇编）
 ```
 
 第一条跑 3237 条断言（词法 / 语法 / 编译器 / STML / 执行器五组，前四组对齐 C++）；四个 demo 与 `cpp/demo/` 下的
@@ -267,7 +268,7 @@ godot --headless --path gdscript res://demo/demo_03.tscn
 
 ```bash
 cd nodejs
-node demo/01-quick-start.js   # 编译 + 运行（还有 02-stml / 03-custom-opcode）
+node demo/01-quick-start.js   # 编译 + 运行（还有 02-stml / 03-custom-opcode / 07-member-sugar）
 npm test                  # 797 条断言：词法 / 语法 / 编译器 / 反汇编 / 执行器 / STML
 npm run test:cov          # 覆盖率 + 阈值门禁（行 80% / 分支 70%）
 ```
@@ -285,7 +286,7 @@ C++ 工具链**。更多见 [nodejs/README.md](nodejs/README.md)。
 ```bash
 dotnet build csharp/Stope.slnx                  # 库 + 测试 + 四个 demo
 dotnet run --project csharp/Stope.Tests         # 3238 条断言：词法 / 折叠 / 语法编译器 / 深度 / 反汇编 / STML / 执行器
-dotnet run --project csharp/demo/01-quick-start # 编译 + 运行（还有 02-stml / 03-custom-opcode / 04-pre-export）
+dotnet run --project csharp/demo/01-quick-start # 编译 + 运行（还有 02-stml / 03-custom-opcode / 04-pre-export / 07-member-sugar）
 ```
 
 测试跑器是**控制台程序**而不是 xUnit/NUnit：断言与分组汇总自己实现，输出格式与
@@ -301,7 +302,7 @@ golden 数据，所以**跑 C# 测试也不需要 C++ 工具链**。更多见
 
 ```bash
 python python/tests/run_tests.py         # 3299 条断言：词法 / 折叠 / 语法 / 编译器 / 深度 / 反汇编 / STML / 执行器
-python python/demo/01-quick-start.py     # 编译 + 运行（还有 02-stml / 03-custom-opcode）
+python python/demo/01-quick-start.py     # 编译 + 运行（还有 02-stml / 03-custom-opcode / 07-member-sugar）
 ```
 
 `tests/run_tests.py` 与四个 demo 都自己把 `python/` 插进 `sys.path`，所以在仓库根目录
@@ -312,6 +313,21 @@ python python/demo/01-quick-start.py     # 编译 + 运行（还有 02-stml / 03
 Python 侧另有几处宿主语言语义要兜（`1.0 / 0` 抛异常、`-7 // 2` 向下取整、`2 ** 64` 是精确
 大数、`(-8.0) ** 0.5` 返回复数、`b"ab" * -1` 静默得空串），统一收在
 `python/stope/common.py`，详见 [python/docs/testing.md](python/docs/testing.md)。
+
+### 其它实现的 demo07
+
+十份实现都有 `demo07`，统一演示 `.` 的两种语法糖（只编译 + 反汇编，不跑 VM）：
+
+```bash
+cd rust && cargo run --bin demo07
+lua lua/demo/07-member-sugar.lua
+cd go && go run ./cmd/demo07
+cd zig && zig build --build-file build.zig demo07
+java -cp java/out demo.Demo07   # 先 bash java/build.sh
+```
+
+输出以教学清晰为准，不要求逐字节相同；API 调用方式与 `MemberAccessConfig` 的入口见
+[`docs/zh-cn/member-sugar.md`](docs/zh-cn/member-sugar.md)。
 
 ---
 

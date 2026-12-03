@@ -22,7 +22,7 @@ from .ast_visitor import ASTVisitor
 from .basic_vm import Api, Arguments, Handle, Identifier, State
 from .binarr_parser import BinaryArrayParser
 from .common import Result
-from .compiler import Compiler
+from .compiler import Compiler, MemberAccessConfig
 from .debug import disasm, disasm_no_custom
 from .expr_optim import optimize
 from .format import esc, fmt_bytes, fmt_g
@@ -38,6 +38,10 @@ from .stml_lexer import Lexer as StmlLexer
 from .stml_parser import Parser as StmlParser
 from .token import Token, TokenType, type_name
 
+# 成员语法糖的模式常量在 compiler.py 里是嵌套类 MemberAccessConfig.Mode，
+# 顶层给一个别名，便于 `from stope import MemberAccessMode`。
+MemberAccessMode = MemberAccessConfig.Mode
+
 __all__ = [
     # 标准层
     "AST",
@@ -47,6 +51,8 @@ __all__ = [
     "CustomOpcode",
     "CustomOpcodeConfig",
     "Lexer",
+    "MemberAccessConfig",
+    "MemberAccessMode",
     "Opcode",
     "Parser",
     "Program",

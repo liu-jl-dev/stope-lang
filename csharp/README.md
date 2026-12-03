@@ -13,12 +13,13 @@ Stope 语言的 C# 实现：**词法 / 语法 / 编译器 / STML / 参考执行�
 
 ```bash
 # 在仓库根目录下：
-dotnet build csharp/Stope.slnx                    # 库 + 测试 + 六个 demo 一起构建
+dotnet build csharp/Stope.slnx                    # 库 + 测试 + 七个 demo 一起构建
 dotnet run --project csharp/Stope.Tests           # 跑测试（3238 条断言）
 dotnet run --project csharp/demo/01-quick-start   # 编译 + 运行一段 Stope 代码
 dotnet run --project csharp/demo/04-pre-export    # 预导出：宿主先塞形参，再编译函数体
 dotnet run --project csharp/demo/05-object        # 宿主侧面向对象：Handle 缝 + 手动生命周期
 dotnet run --project csharp/demo/06-gc            # 宿主侧垃圾回收：引用计数级联 + 标记清除
+dotnet run --project csharp/demo/07-member-sugar  # `.` 取成员两种语法糖：只编译 + 反汇编
 ```
 
 测试不需要 C++ 工具链：期望值读的是入库的 `gdscript/test/data/*.txt`
@@ -28,7 +29,7 @@ dotnet run --project csharp/demo/06-gc            # 宿主侧垃圾回收：引�
 
 ```
 csharp/
-├── Stope.slnx                  # 解决方案（库 / 测试 / 五个 demo）
+├── Stope.slnx                  # 解决方案（库 / 测试 / 七个 demo）
 ├── Stope/                      # 库：一个 .csproj，零依赖
 │   ├── Common.cs               # Result 返回码（Success == 0）
 │   ├── Token.cs / Lexer.cs     # 词法：数字 / 标识符（含 my:add 命名空间）/ 字符串 / 二进制数组
@@ -45,7 +46,7 @@ csharp/
 │   ├── Format.cs               # esc / %g / 字节十六进制，跨实现逐字节一致
 │   └── Stml/                   # STML：Element + 四态词法 + 语法器
 ├── Stope.Tests/                # 控制台测试跑器（自己实现断言，不引测试框架）
-├── demo/                       # 五个可运行示例（教用法，输出不必跨实现逐字节相同）
+├── demo/                       # 七个可运行示例（教用法，输出不必跨实现逐字节相同）
 └── docs/                       # quick-start / usage / stml / custom-opcode / testing
 ```
 

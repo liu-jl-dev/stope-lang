@@ -34,6 +34,7 @@ dotnet run --project csharp/demo/01-quick-start   # 编译 + 运行：反汇编 
 dotnet run --project csharp/demo/02-stml          # 只解析 STML
 dotnet run --project csharp/demo/03-custom-opcode # 自定义指令：只编译 + 反汇编
 dotnet run --project csharp/demo/04-pre-export    # 预导出：形参先进作用域
+dotnet run --project csharp/demo/07-member-sugar  # `.` 取成员：只编译 + 反汇编
 ```
 
 四个 demo 的输出以**可读**为准，不追求跨实现逐字节相同。`01` 的输出：
@@ -314,3 +315,7 @@ Console.WriteLine(state.Returns[0]);   // 3
 `a.m` 默认降级为 `a["m"]`；开启 Prefix 模式后降级为 `__obj:at:m[a]`（前缀可配，默认
 `__obj:at:`）。语言不定义对象模型，宿主自行解释产出的标识符。本实现配置入口：`new Compiler(custom, memberAccess)` / `Reset(...)`。
 词法规则、链式与赋值、golden 边界见 [跨实现契约](../../docs/zh-cn/member-sugar.md)。
+
+可运行对照见 [`demo/07-member-sugar/Program.cs`](../demo/07-member-sugar/Program.cs)
+（`dotnet run --project csharp/demo/07-member-sugar`）：同一份源码在两种模式下的反汇编、
+手写形式的逐字节对照、以及自定义前缀 `my:at:`；只编译 + 反汇编，不启动 VM。

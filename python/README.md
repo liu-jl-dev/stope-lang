@@ -20,6 +20,7 @@ python python/demo/03-custom-opcode.py      # 只编译 + 反汇编（自定义�
 python python/demo/04-pre-export.py         # 预导出：宿主先塞形参，再编译函数体
 python python/demo/05-object.py             # 宿主侧面向对象：Handle 缝 + 手动生命周期
 python python/demo/06-gc.py                 # 宿主侧垃圾回收：引用计数级联 + 标记清除
+python python/demo/07-member-sugar.py       # `.` 取成员两种语法糖：只编译 + 反汇编
 ```
 
 测试与 demo 都**不需要 C++ 工具链**：期望值读的是入库的 `gdscript/test/data/*.txt`

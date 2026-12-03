@@ -76,5 +76,9 @@ _ = try state.run();
 ## `.` 取成员（两种编译期语法糖）
 
 `a.m` 默认降级为 `a["m"]`；开启 Prefix 模式后降级为 `__obj:at:m[a]`（前缀可配，默认
-`__obj:at:`）。语言不定义对象模型，宿主自行解释产出的标识符。本实现配置入口：`Compiler.initWithMemberAccess(alloc, out, custom, cfg)`。
+`__obj:at:`）。语言不定义对象模型，宿主自行解释产出的标识符。本实现配置入口：`Compiler.initWithMemberAccess(alloc, out, custom, cfg)`，
+其中 `cfg` 是 `stope.compiler.MemberAccessConfig{ .mode = .prefix, .prefix = "__obj:at:" }`；反汇编用 `stope.debug.disasm(alloc, prog, null)`（走 stderr）。
+
+完整对照（两种模式 + 手写等价形式 + 自定义前缀，只编译 + 反汇编、不启动 VM）：
+`zig build --build-file zig/build.zig demo07`，源码见 [`../demo/07-member-sugar.zig`](../demo/07-member-sugar.zig)。
 词法规则、链式与赋值、golden 边界见 [跨实现契约](../../docs/zh-cn/member-sugar.md)。

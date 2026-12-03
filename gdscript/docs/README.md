@@ -92,6 +92,7 @@ gdscript/
     demo_06.gd/.tscn     宿主侧垃圾回收：引用计数级联 + 标记清除（对齐 06-gc/）
       06-gc/             demo_06 的多文件拆分（objects / gc / classes / object_manager /
                          runtime / doc_visitor / demo_api，同构 cpp/demo/06-gc/）
+    demo_07.gd/.tscn     `.` 取成员两种语法糖：只编译 + 反汇编（对齐 07-member-sugar.cpp）
   test/                  run_tests.gd + 五组测试 + golden 数据（数据由 cpp/tools/ 生成）
   docs/                  本目录
   project.godot          Godot 工程文件（已启用本插件）
@@ -181,7 +182,7 @@ godot --headless --path gdscript res://demo/demo_01.tscn
 
 预期输出 `[Host] 结果为: 15` 与 `result: 15`，与 `cpp/demo/01-quick-start.cpp` 一致。
 
-另三个 demo 与 C++ 侧同名同序：
+其余 demo 与 C++ 侧同名同序：
 
 | demo | 跑法 | 对齐 |
 | --- | --- | --- |
@@ -190,6 +191,7 @@ godot --headless --path gdscript res://demo/demo_01.tscn
 | `demo_04.gd` | `... res://demo/demo_04.tscn` | `cpp/demo/04-pre-export.cpp`（预导出 + 执行） |
 | `demo_05.gd` | `... res://demo/demo_05.tscn` | `cpp/demo/05-object/`（宿主侧面向对象 + 手动生命周期） |
 | `demo_06.gd` | `... res://demo/demo_06.tscn` | `cpp/demo/06-gc/`（宿主侧垃圾回收 + 标记清除） |
+| `demo_07.gd` | `... res://demo/demo_07.tscn` | `cpp/demo/07-member-sugar.cpp`（两种取成员语法糖，只编译 + 反汇编） |
 
 > `demo_02` 的宿主回调（`config` → Nevext、带 `stope` 属性 → Stope、其余 → Xml）与
 > `cpp/demo/02-stml.cpp` 的 lambda 逐条对应，输入文档也是同一份。

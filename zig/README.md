@@ -15,7 +15,8 @@ zig/
 │   ├── basic_vm.zig / format.zig
 ├── tests/                      # 测试跑器（读 gdscript/test/data/ 的 golden）
 │   ├── golden.zig / dump.zig / main.zig
-├── demo/                       # 01 编译运行 / 02 STML / 03 自定义指令 / 04 预导出 / 06 GC
+├── demo/                       # 01 编译运行 / 02 STML / 03 自定义指令 / 04 预导出 / 06 GC / 07 成员语法糖
+│   ├── 07-member-sugar.zig     # demo07：两种语法糖 + 手写对照（只编译 + 反汇编）
 │   └── 06-gc/                  # demo06 模块（对象/GC/帧栈/DocVisitor）
 └── docs/                       # 用法文档
 ```
@@ -26,11 +27,12 @@ zig/
 
 ```bash
 zig build --build-file zig/build.zig test     # 全部 golden + VM 用例
-zig build --build-file zig/build.zig demos    # 五个 demo
+zig build --build-file zig/build.zig demos    # 六个 demo
 zig build --build-file zig/build.zig 06-gc     # 只跑 GC demo
+zig build --build-file zig/build.zig demo07    # 只跑成员语法糖 demo（只编译 + 反汇编）
 ```
 
-**3179 条断言全绿**：词法 612、语法 1344、编译 448、反汇编 12、STML 632、VM 78+step/run 等价，均在 `test` 步骤里；五个 demo 可运行（含 GC demo06）。
+**3179 条断言全绿**：词法 612、语法 1344、编译 448、反汇编 12、STML 632、VM 78+step/run 等价，均在 `test` 步骤里；六个 demo 可运行（含 GC demo06 与成员语法糖 demo07）。
 
 ## 语义对齐要点
 
