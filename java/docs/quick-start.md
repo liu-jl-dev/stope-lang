@@ -36,7 +36,9 @@ BasicVM.Value v = s.returns.get(0); // Integer(3)
 
 ## 测试与 demo
 
-见 [`../README.md`](../README.md)。五个 demo（01/02/03/04/07）位于 `java/demo/`，其中 07 只编译 + 反汇编。
+见 [`../README.md`](../README.md)。六个 demo（01/02/03/04/06/07）位于 `java/demo/`，其中 07 只编译 + 反汇编，06 运行宿主侧对象模型 + GC。
+
+`java -cp java/out demo.Demo06` 演示 C++ demo06 的完整语义：类/方法/析构的 STML 装配、显式帧栈驱动（25 帧 × 20 步 + 帧边界 Collect）、引用计数级联、循环引用由标记清除兜底，以及属性 rvalue 读与链式读（`obj:name[obj:friend[p]]`）。实现在 `java/demo/gc06/`：通过 `State.customOps` 覆写 Assign/Call/At/Return 并在宿主侧做 `derefRValue`，不改 `java/stope/` 核心。详见 [gc](gc.md)。
 
 ## `.` 取成员（两种编译期语法糖）
 

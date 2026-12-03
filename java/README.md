@@ -15,8 +15,16 @@ java/
 │   └── BasicVM.java
 ├── tests/                      # 测试跑器（读 gdscript/test/data/ 的 golden）
 │   ├── Golden.java / Dump.java / TestMain.java
-├── demo/                       # 01 编译运行 / 02 STML / 03 自定义指令 / 04 预导出 / 07 成员语法糖
-│   └── Demo07.java             # demo07：两种语法糖 + 手写对照（只编译 + 反汇编）
+├── demo/                       # 01 编译运行 / 02 STML / 03 自定义指令 / 04 预导出 / 06 GC / 07 成员语法糖
+│   ├── Demo06.java             # demo06：宿主侧对象模型 + GC（运行，含 rvalue/链式读）
+│   ├── Demo07.java             # demo07：两种语法糖 + 手写对照（只编译 + 反汇编）
+│   └── gc06/                   # demo06 的宿主实现（6 文件）
+│       ├── Model.java          # GcNode/Obj/描述符/Method/Class/Function/Frame
+│       ├── ObjectAllocator.java # 侵入式链表 + refCount + 根同步 + 标记清除
+│       ├── ObjectManager.java  # 工厂 + at/assign/call/readValue + 析构/诊断
+│       ├── HostApi.java        # customOps 覆写 0/10/11/32 + derefRValue
+│       ├── Runtime.java        # 帧栈 + 装配 + 驱动 + 析构旁路
+│       └── DocVisitor.java     # STML -> 类/方法/函数 + linkSelfCalls
 └── docs/                       # 用法文档
 ```
 
@@ -27,11 +35,12 @@ java/
 ```bash
 bash java/run-tests.sh          # 编译 + 全部 golden 与 VM 用例
 bash java/build.sh              # 只编译
-java -cp java/out demo.Demo01   # 五个 demo（01/02/03/04/07）
+java -cp java/out demo.Demo01   # 六个 demo（01/02/03/04/06/07）
+java -cp java/out demo.Demo06   # 宿主侧对象模型 + GC（含属性 rvalue / 链式读）
 java -cp java/out demo.Demo07   # 成员语法糖 demo07（只编译 + 反汇编）
 ```
 
-**3156 条断言全绿**：词法 612、语法 1344、编译 448、反汇编 12、STML 632、VM 96 + step/run 等价与宿主函数；五个 demo 可运行（含 demo07）。
+**3218 条断言全绿**：词法 612、语法 1344、编译 448、反汇编 12、STML 632、VM 96 + step/run 等价与宿主函数；六个 demo 可运行（含 demo06/07）。demo06 的输出逐行对齐 `cpp/build/demo06`（仅地址行不同）。
 
 ## 语义对齐要点
 
