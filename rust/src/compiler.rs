@@ -263,6 +263,14 @@ impl Compiler {
         self.member_access = member_access;
     }
 
+    /// 成员函数式设置：配置入口不随新配置项增长。
+    pub fn set_member_access(&mut self, ma: MemberAccessConfig) {
+        self.member_access = ma;
+    }
+    pub fn set_custom_opcodes(&mut self, custom: Option<Rc<CustomOpcodeConfig>>) {
+        self.custom_opcodes = custom;
+    }
+
     // ---------------- 对外接口 ----------------
 
     /// 编译 `ast`，结果直接写进 `out`。

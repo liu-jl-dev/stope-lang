@@ -100,6 +100,14 @@ pub const Compiler = struct {
         return c;
     }
 
+    /// 成员函数式设置：配置入口不随新配置项增长。
+    pub fn setMemberAccess(self: *Compiler, ma: MemberAccessConfig) void {
+        self.member_access = ma;
+    }
+    pub fn setCustomOpcodes(self: *Compiler, custom: ?*op.CustomOpcodeConfig) void {
+        self.custom = custom;
+    }
+
     fn resetCompile(self: *Compiler) anyerror!void {
         self.errors.clearRetainingCapacity();
         self.var_names.clearRetainingCapacity();

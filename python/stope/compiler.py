@@ -263,6 +263,13 @@ class Compiler(ASTVisitor):
         self.custom_opcodes = custom
         self.member_access = _copy_member_access(member_access)
 
+    # 成员函数式设置：配置入口不随新配置项增长。
+    def set_member_access(self, cfg) -> None:
+        self.member_access = _copy_member_access(cfg)
+
+    def set_custom_opcodes(self, custom) -> None:
+        self.custom_opcodes = custom
+
     # ---------------- 对外接口 ----------------
     def compile(self, ast, out, pre_exports=()) -> Result:
         """编译 ``ast``，结果直接写进 ``out``。

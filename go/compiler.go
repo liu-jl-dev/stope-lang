@@ -220,8 +220,7 @@ type Compiler struct {
 	sawBreak bool
 }
 
-// NewCompiler 构造。尾部可选参数 memberAccess：不传时用默认配置，
-// 旧调用 NewCompiler(custom) 照常编译。
+// NewCompiler 构造。尾部可选参数 memberAccess：不传时用默认配置。
 func NewCompiler(custom *CustomOpcodeConfig, memberAccess ...MemberAccessConfig) *Compiler {
 	c := &Compiler{CustomOpcodes: custom, MemberAccess: DefaultMemberAccess(), curLine: -1}
 	if len(memberAccess) > 0 {
@@ -240,6 +239,10 @@ func (c *Compiler) Reset(custom *CustomOpcodeConfig, memberAccess ...MemberAcces
 		c.MemberAccess = memberAccess[0]
 	}
 }
+
+// 成员函数式设置：配置入口不随新配置项增长。
+func (c *Compiler) SetMemberAccess(ma MemberAccessConfig) { c.MemberAccess = ma }
+func (c *Compiler) SetCustomOpcodes(custom *CustomOpcodeConfig) { c.CustomOpcodes = custom }
 
 // Compile 编译 ast，结果直接写进 out。
 //

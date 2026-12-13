@@ -13,6 +13,7 @@ pub const opcode = @import("opcode.zig");
 pub const program = @import("program.zig");
 pub const compiler = @import("compiler.zig");
 pub const Compiler = compiler.Compiler;
+pub const MemberAccessConfig = compiler.MemberAccessConfig;
 pub const debug = @import("debug.zig");
 pub const format = @import("format.zig");
 pub const stml = @import("stml.zig");

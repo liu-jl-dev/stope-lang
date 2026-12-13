@@ -308,6 +308,19 @@ class Compiler extends ASTVisitor {
     this.scopeStack.push(new FileScope())
   }
 
+  // 成员函数式设置：配置入口不随新配置项增长。
+  setMemberAccess(cfg) {
+    this.memberAccess = new MemberAccessConfig()
+    if (cfg !== null && cfg !== undefined) {
+      this.memberAccess.mode = cfg.mode
+      this.memberAccess.prefix = cfg.prefix
+    }
+  }
+
+  setCustomOpcodes(custom) {
+    this.customOpcodes = custom
+  }
+
   // ---------------- 指令输出 ----------------
   codeSize() {
     return this.prog.opcodes.length

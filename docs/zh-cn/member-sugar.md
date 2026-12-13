@@ -53,20 +53,25 @@ defer 载荷会重编译 AST，所以临时节点由编译器自己构造、不�
 
 ## 各实现配置入口
 
-旧调用必须继续编译；Prefix 通过尾部可选参数或等价重载开启。
+配置统一走**成员函数 setter**：`SetMemberAccess` / `SetCustomOpcodes`（各语言大小写
+惯例不同）。加新配置 = 加一个 setter，构造器与 Reset 签名不变。构造参数形式保留
+兼容，旧调用必须继续编译；Prefix 两种写法都合法。
 
-| 实现 | 配置入口 |
-| --- | --- |
-| C++ | `Compiler(custom, memberAccess)` / `Reset(custom, memberAccess)` |
-| GDScript | `_init(custom, member_config)` / `reset(custom, member_config)` |
-| Node.js | `new Compiler(custom, memberAccess)` / `Reset(...)` |
-| C# | `new Compiler(custom, memberAccess)` / `Reset(...)` |
-| Python | `Compiler(custom, member_access)` / `reset(...)` |
-| Rust | `Compiler::new_with_member_access(custom, cfg)` / `reset_with_member_access(...)` |
-| Lua | `Compiler.new(custom, member_access)` / `reset(...)` |
-| Go | `NewCompiler(custom, memberAccess...)` / `Reset(...)` |
-| Zig | `Compiler.initWithMemberAccess(alloc, out, custom, cfg)` |
-| Java | `new Compiler(out, cfg, memberAccess)`（两参构造保留默认） |
+| 实现 | 成员函数（推荐） | 构造参数（保留兼容） |
+| --- | --- | --- |
+| C++ | `SetMemberAccess(ma)` / `SetCustomOpcodes(custom)` | `Compiler(custom, ma)` / `Reset(custom, ma)` |
+| GDScript | `set_member_access(ma)` / `set_custom_opcodes(custom)` | `_init(custom, member_config)` / `reset(custom, member_config)` |
+| Node.js | `setMemberAccess(ma)` / `setCustomOpcodes(custom)` | `new Compiler(custom, memberAccess)` |
+| C# | `SetMemberAccess(ma)` / `SetCustomOpcodes(custom)` | `new Compiler(custom, ma)` / `Reset(custom, ma)` |
+| Python | `set_member_access(ma)` / `set_custom_opcodes(custom)` | `Compiler(custom, member_access)` / `reset(...)` |
+| Rust | `set_member_access(ma)` / `set_custom_opcodes(custom)` | `new_with_member_access` / `new(custom)` / `reset(...)` |
+| Lua | `set_member_access(ma)` / `set_custom_opcodes(custom)` | `Compiler.new(custom, member_access)` / `reset(...)` |
+| Go | `SetMemberAccess(ma)` / `SetCustomOpcodes(custom)` | `NewCompiler(custom, memberAccess...)` / `Reset(...)` |
+| Zig | `setMemberAccess(ma)` / `setCustomOpcodes(custom)` | `Compiler.init(...)` / `initWithMemberAccess(...)` |
+| Java | `setMemberAccess(ma)` / `setCustomOpcodes(cfg)` | `new Compiler(out, cfg, memberAccess)`（两参构造保留默认） |
+
+曾经短暂引入过聚合配置对象 `CompilerConfig`，已撤回：它在本项目只有两三项配置、
+没有整体复制传递的场景，收益抵不上新类型 + 重载 + Java `null` 歧义的成本。
 
 ## 链式与赋值
 

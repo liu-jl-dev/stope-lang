@@ -856,6 +856,35 @@ void runMemberSugarTests() {
     check(sub != pref, "C-79", "two modes produce different programs",
           "sub=[" + sub + "] pref=[" + pref + "]");
   }
+  {  // C-81 setter 设置与构造参数产物逐字节一致
+    auto holder = std::make_shared<std::u16string>(u"a.m;");
+    Lexer lx(*holder);
+    Parser p(lx);
+    AST::Prog prog;
+    p.ParseProgram(prog);
+    MemberAccessConfig cfg;
+    cfg.mode = MemberAccessConfig::Mode::Prefix;
+
+    Compiler ctorStyle(nullptr, cfg);
+    Program outCtor;
+    bool okCtor = ctorStyle.Compile(prog, outCtor) == Result::Success;
+
+    Compiler setterStyle;
+    setterStyle.SetMemberAccess(cfg);
+    Program outSetter;
+    bool okSetter = setterStyle.Compile(prog, outSetter) == Result::Success;
+
+    bool allOk = okCtor && okSetter;
+    check(allOk, "C-81", "both config paths compiled",
+          std::string("ctor=") + (okCtor ? "ok" : "fail") +
+              " setter=" + (okSetter ? "ok" : "fail"));
+    if (allOk) {
+      check(dumpProgramFull(outCtor) == dumpProgramFull(outSetter), "C-81",
+            "setter ≡ ctor param (byte-identical)",
+            "ctor=[" + dumpProgramFull(outCtor) + "] setter=[" +
+                dumpProgramFull(outSetter) + "]");
+    }
+  }
   {  // C-80 链式 . 在两种模式下各自与手写一致
     bool ok1 = false, ok2 = false, ok3 = false, ok4 = false;
     std::vector<std::string> e;

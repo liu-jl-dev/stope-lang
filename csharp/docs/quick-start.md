@@ -313,7 +313,7 @@ Console.WriteLine(state.Returns[0]);   // 3
 ## `.` 取成员（两种编译期语法糖）
 
 `a.m` 默认降级为 `a["m"]`；开启 Prefix 模式后降级为 `__obj:at:m[a]`（前缀可配，默认
-`__obj:at:`）。语言不定义对象模型，宿主自行解释产出的标识符。本实现配置入口：`new Compiler(custom, memberAccess)` / `Reset(...)`。
+`__obj:at:`）。语言不定义对象模型，宿主自行解释产出的标识符。本实现配置入口：成员函数 `SetMemberAccess(...)`，或构造参数 `new Compiler(custom, memberAccess)` / `Reset(...)`。
 词法规则、链式与赋值、golden 边界见 [跨实现契约](../../docs/zh-cn/member-sugar.md)。
 
 可运行对照见 [`demo/07-member-sugar/Program.cs`](../demo/07-member-sugar/Program.cs)

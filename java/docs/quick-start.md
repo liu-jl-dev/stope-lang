@@ -43,7 +43,7 @@ BasicVM.Value v = s.returns.get(0); // Integer(3)
 ## `.` 取成员（两种编译期语法糖）
 
 `a.m` 默认降级为 `a["m"]`；开启 Prefix 模式后降级为 `__obj:at:m[a]`（前缀可配，默认
-`__obj:at:`）。语言不定义对象模型，宿主自行解释产出的标识符。本实现配置入口：`new Compiler(out, cfg, memberAccess)`（两参构造保留默认），
+`__obj:at:`）。语言不定义对象模型，宿主自行解释产出的标识符。本实现配置入口：成员函数 `setMemberAccess(...)`，或构造参数 `new Compiler(out, cfg, memberAccess)`，
 `memberAccess` 是 `Compiler.MemberAccessConfig`，`mode` 取 `Compiler.MemberAccessConfig.Mode.PREFIX`；反汇编用 `Debug.disasm(prog, null)`。
 
 完整对照（两种模式 + 手写等价形式 + 自定义前缀，只编译 + 反汇编、不启动 VM）：

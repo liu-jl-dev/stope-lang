@@ -107,6 +107,11 @@ struct Compiler : public ASTVisitor {
     customOpcodeConfig = custom;
     this->memberAccess = memberAccess;
   }
+  // 成员函数式设置：配置入口不随新配置项增长。
+  void SetMemberAccess(const MemberAccessConfig& ma) { memberAccess = ma; }
+  void SetCustomOpcodes(const CustomOpcodeConfig* custom) {
+    customOpcodeConfig = custom;
+  }
 
   // 编译 ast，结果直接写进 out。
   // 有错误时返回 Result::Error，并把 out 复原为空 —— 等价于参考实现出错时返回

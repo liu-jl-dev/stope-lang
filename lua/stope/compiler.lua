@@ -91,6 +91,15 @@ function Compiler:reset(custom, member_access)
     self.member_access = copy_member_access(member_access)
 end
 
+-- 成员函数式设置：配置入口不随新配置项增长。
+function Compiler:set_member_access(member_access)
+    self.member_access = copy_member_access(member_access)
+end
+
+function Compiler:set_custom_opcodes(custom)
+    self.custom_opcodes = custom
+end
+
 -- ---------------- 对外接口 ----------------
 
 --- 编译 ast，结果直接写进 out。有错误返回 Result.Error 并把 out 复原为空。

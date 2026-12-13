@@ -95,7 +95,7 @@ assert!(text.contains("PushInt"));
 ## `.` 取成员（两种编译期语法糖）
 
 `a.m` 默认降级为 `a["m"]`；开启 Prefix 模式后降级为 `__obj:at:m[a]`（前缀可配，默认
-`__obj:at:`）。语言不定义对象模型，宿主自行解释产出的标识符。本实现配置入口：`Compiler::new_with_member_access(custom, cfg)` / `reset_with_member_access(...)`，
+`__obj:at:`）。语言不定义对象模型，宿主自行解释产出的标识符。本实现配置入口：成员函数 `set_member_access(...)`，或带参构造 `new_with_member_access(...)` / `new(custom)`，
 `cfg` 用 `MemberAccessConfig { mode: MemberAccessMode::Prefix, prefix: ... }`（`Default` 为
 Subscript + `__obj:at:`）；反汇编用 `stope::disasm_no_custom(&program)`。
 

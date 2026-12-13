@@ -119,7 +119,7 @@ state.Variables[idx] = basicvm.HostFunction(func(argv []basicvm.Value) basicvm.V
 ## `.` 取成员（两种编译期语法糖）
 
 `a.m` 默认降级为 `a["m"]`；开启 Prefix 模式后降级为 `__obj:at:m[a]`（前缀可配，默认
-`__obj:at:`）。语言不定义对象模型，宿主自行解释产出的标识符。本实现配置入口：`NewCompiler(custom, memberAccess...)` / `Reset(...)`，
+`__obj:at:`）。语言不定义对象模型，宿主自行解释产出的标识符。本实现配置入口：成员函数 `SetMemberAccess(...)`，或构造参数 `NewCompiler(custom, memberAccess...)` / `Reset(...)`，
 `memberAccess` 用 `stope.MemberAccessConfig{Mode: stope.MemberPrefix, Prefix: ...}`
 （或 `stope.DefaultMemberAccess()` 取默认 Subscript）；反汇编用 `stope.DisasmNoCustom(program)`。
 

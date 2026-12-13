@@ -92,6 +92,10 @@ public sealed class Compiler : AstVisitor
         MemberAccess = CopyMemberAccess(memberAccess);
     }
 
+    /// <summary>成员函数式设置：配置入口不随新配置项增长。</summary>
+    public void SetMemberAccess(MemberAccessConfig? ma) { MemberAccess = CopyMemberAccess(ma); }
+    public void SetCustomOpcodes(CustomOpcodeConfig? custom) { _customOpcodes = custom; }
+
     private static MemberAccessConfig CopyMemberAccess(MemberAccessConfig? cfg)
     {
         var copy = new MemberAccessConfig();

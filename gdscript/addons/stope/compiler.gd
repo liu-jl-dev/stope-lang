@@ -67,20 +67,24 @@ class Compiler extends "res://addons/stope/ast_visitor.gd".ASTVisitor:
 	func _init(custom:Opcode.CustomOpcodeConfig = null,
 			member_config:MemberAccessConfig = null) -> void:
 		custom_opcodes = custom
-		member_access = MemberAccessConfig.new()
-		if member_config != null:
-			member_access.mode = member_config.mode
-			member_access.prefix = member_config.prefix
+		set_member_access(member_config)
 
 	# 与 C++ 的 Compiler::Reset 一致：清错误、换自定义指令表。
 	func reset(custom:Opcode.CustomOpcodeConfig = null,
 			member_config:MemberAccessConfig = null) -> void:
 		errors = []
 		custom_opcodes = custom
+		set_member_access(member_config)
+
+	# 成员函数式设置：配置入口不随新配置项增长。
+	func set_member_access(member_config:MemberAccessConfig = null) -> void:
 		member_access = MemberAccessConfig.new()
 		if member_config != null:
 			member_access.mode = member_config.mode
 			member_access.prefix = member_config.prefix
+
+	func set_custom_opcodes(custom:Opcode.CustomOpcodeConfig) -> void:
+		custom_opcodes = custom
 
 	# ---------------- 对外接口 ----------------
 	# 编译 ast，结果直接写进 out。有错误时返回 Result.Error 并把 out 复原为空 ——

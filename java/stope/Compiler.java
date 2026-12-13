@@ -48,7 +48,7 @@ public final class Compiler {
     }
 
     private final Program prog;
-    private final Opcode.CustomOpcodeConfig custom;
+    private Opcode.CustomOpcodeConfig custom;
     public final List<String> errors = new ArrayList<>();
     private final List<String> varNames = new ArrayList<>();
     private final List<Integer> recycled = new ArrayList<>();
@@ -61,7 +61,7 @@ public final class Compiler {
     private boolean sawBreak = false;
     private int curLine = -1;
     // `.` 的语法糖配置（默认 Subscript）；跨 compile() 保留，只在构造时设定。
-    private final MemberAccessConfig memberAccess;
+    private MemberAccessConfig memberAccess;
 
     /** 旧调用保持不变：默认 Subscript / "__obj:at:"。 */
     public Compiler(Program out, Opcode.CustomOpcodeConfig cfg) {
@@ -75,6 +75,10 @@ public final class Compiler {
         this.memberAccess = memberAccess;
         resetCompile();
     }
+
+    /** 成员函数式设置：配置入口不随新配置项增长。 */
+    public void setMemberAccess(MemberAccessConfig ma) { this.memberAccess = ma; }
+    public void setCustomOpcodes(Opcode.CustomOpcodeConfig cfg) { this.custom = cfg; }
 
     private void resetCompile() {
         errors.clear(); varNames.clear(); recycled.clear(); scopes.clear();
