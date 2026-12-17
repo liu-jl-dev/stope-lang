@@ -58,6 +58,10 @@ python tools/check_version.py 0.2.0    # 发版前预检：与期望值比较
 
 ## [Unreleased]
 
+（空）
+
+## [0.6.0] - 2026-12-17
+
 ### 新增
 
 - **Zig 实现（`zig/`）**：第九份实现，Zig 0.17+、零第三方依赖。词法 / 语法 / 常量折叠 /
@@ -88,6 +92,25 @@ python tools/check_version.py 0.2.0    # 发版前预检：与期望值比较
   `test_parser` 改静态链接 libstdc++/libgcc（全二进制唯一分配器），ctest 15/15。
   PD-12（每发 1 条 error 计量多 1 次 delete）随之根治，B-08 按 FIXED-PENDING-FLIP
   协议翻转回 `d == n` 断言。仅测试基建改动，库代码与语言行为零变化。
+
+### 变更
+
+- **编译器配置入口统一为成员函数 setter（十份同步）**：新增 `SetMemberAccess` /
+  `SetCustomOpcodes`（各语言大小写惯例不同），加新配置只加 setter、构造器与 Reset
+  签名不动；原有构造参数形式全部保留兼容。此前短暂引入的聚合配置对象 `CompilerConfig`
+  已撤回（两三项配置无整体传递场景，收益不抵新类型 + 重载 + Java `null` 歧义成本）。
+- **`Handle` 右值解引用（第四个宿主开口 `HandleDeref`，当前 C++）**：绑定描述符在读取
+  语境下经宿主折算成字段值，业务对象 / 成员描述符 / 构造器描述符原样返回；覆盖 Assign
+  右值、Call 实参、`At` 的 key、一元二元与比较、`If` 条件。独立 `out` 保证别名隔离与
+  错误原子性，不提供 Inplace 变体。使链式 `.` 与属性 rvalue 读成立；其余九份仍三开口。
+
+### 文档与教程
+
+- **demo06 / demo07 补齐**：Java 补 demo06（宿主侧对象模型 + GC，与 C++ 输出对齐，仅地址
+  行不同）；十份补 demo07（`.` 两种语法糖的教学 + API 冒烟，只编译 + 反汇编不跑 VM）。
+- **OQ-13 for 循环草案**（待定夺）：四种写法与 `__iter:*` 迭代器协议，识别 `break` /
+  `continue` / `return` 三处清理硬伤，详见 `docs/zh-cn/for-loop.md`。同步修正 OQ-11 已落地
+  却被留在待定夺表的状态错误。
 
 ## [0.5.1] - 2026-11-12
 
@@ -283,6 +306,12 @@ python tools/check_version.py 0.2.0    # 发版前预检：与期望值比较
 - Stope 不规定虚拟机标准：`Program` 之后的执行方式、值表示、栈布局由实现者决定，
   内置虚拟机只是一种可行解。
 
-[Unreleased]: https://github.com/liu-jl-dev/stope-lang/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/liu-jl-dev/stope-lang/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/liu-jl-dev/stope-lang/releases/tag/v0.6.0
+[0.5.1]: https://github.com/liu-jl-dev/stope-lang/releases/tag/v0.5.1
+[0.5.0]: https://github.com/liu-jl-dev/stope-lang/releases/tag/v0.5.0
+[0.4.0]: https://github.com/liu-jl-dev/stope-lang/releases/tag/v0.4.0
+[0.3.1]: https://github.com/liu-jl-dev/stope-lang/releases/tag/v0.3.1
+[0.3.0]: https://github.com/liu-jl-dev/stope-lang/releases/tag/v0.3.0
 [0.2.0]: https://github.com/liu-jl-dev/stope-lang/releases/tag/v0.2.0
 [0.1.0]: https://github.com/liu-jl-dev/stope-lang/releases/tag/v0.1.0
