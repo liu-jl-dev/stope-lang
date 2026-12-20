@@ -1,4 +1,4 @@
-# 复合赋值：`+=` 等六个运算符与 `Load` 指令
+# 复合赋值：`+=` 等七个运算符与 `Load` 指令
 
 > 跨实现契约。方案已定夺（2026-12-20，用户拍板**用 `Load`**，不用 `a = a op (...)` 的
 > 纯展开），尚未落地。设计取舍与候选记在 [`open-questions.md`](open-questions.md) OQ-14。
@@ -17,7 +17,7 @@
 
 ## 2. 语法形态
 
-新增六个 token，均为两个字符、不可有空格：
+新增七个 token，均不可有空格：前六个是双字符、`/i=` 是三字符。
 
 | 运算符 | token | 等价展开 | 复用 opcode |
 | --- | --- | --- | --- |
@@ -26,16 +26,28 @@
 | `*=` | `MulAssign` | `a = a * b` | `Mul` |
 | `/=` | `DivAssign` | `a = a / b` | `Div` |
 | `%=` | `ModAssign` | `a = a % b` | `Mod` |
+| `/i=` | `IDivAssign` | `a = a idiv b` | `IDiv` |
 | `^=` | `PowAssign` | `a = a ^ b` | `Pow` |
 
-不做 `//=` / `idiv=`：整除运算符是关键字 `idiv`，没有对称的单字符形式可拼；`a++` /
-`++a` 也不纳入（自增有左值/右值语义分歧，且要定语句还是表达式，是另一条设计）。
+表格顺序与 `token.hpp` 的运算符顺序（`Add, Sub, Mul, Div, IDiv, Mod, Pow`）对齐，
+也对应 `syntax-reference.md` 优先级表第 6 级 `* / idiv %`。注意这是**呈现顺序**：
+TokenType 枚举值仍追加在末尾（49–55 七个新号），不按此顺序插入中间重排——
+token 编号不像 opcode 那样被钉死、也不进 golden（用 token 名字），插队只会让
+十份实现的存量编号平移、没有收益。
+
+整除复合赋值用 `/i=`（`/` = 除、`i` = integer）：`idiv` 是关键字，若支持 `idiv=`
+必须改 `scanIdent`——该函数第二循环会 `skipWs`，在 `NextToken` 里补判断无法区分
+"紧贴"与"有空格"，只能把判断插在 `scanIdent` 第一循环之后、且限定 `parsed == "idiv"`
+（否则 `foo=1` 会被吞成 `Ident("foo=")`）。`/i=` 则在 `NextToken` 的 `/` 分支加
+`test(u"/i=")` 吞 3 字符即可，一处局部改动、不动 `scanIdent`、不动关键字表。
+`//=` 不可用：`//` 是单行注释起始。
+`a++` / `++a` 也不纳入（自增有左值/右值语义分歧，且要定语句还是表达式，是另一条设计）。
 
 语法类别仍是**语句**，不是表达式：沿用
 [`syntax-reference.md` §3.2](syntax-reference.md) 的 `expr_or_assign_stmt`，扩展为
 `expr [ ("=" | "+=" | ...) expr ] ";"`。因此不能链式复合赋值，也不能嵌进表达式。
 
-Parser 产中性 `CompoundAssignStmt{op, leftExpr, rightExpr}`（op 取六个枚举之一），
+Parser 产中性 `CompoundAssignStmt{op, leftExpr, rightExpr}`（op 取七个枚举之一），
 不复制左值子树；降级放 Compiler。这样降级规则集中一处，且与 OQ-11 的 `MemberExpr`
 同构：Parser 只记语法事实，Compiler 决定产物。
 
@@ -115,7 +127,8 @@ Assign      → []
 
 lexer 在 `+` `-` `*` `/` `%` `^` 的分支加一位前瞻：紧跟 `=` 时出复合 token，否则
 按原单字符运算符处理。`=` 单独仍是 `Assign`；`==` 已是 `EQ`，不受影响。
-token 数 49 → 55。
+token 数 49 → 56。`/i=` 由 `/` 分支的 `test(u"/i=")` 识别、吞 3 字符；
+`/i =`（有空格）与单独的 `/i` 保持现状（分别是 `Div` + `Ident` + `Assign`、`Div` + `Ident`）。
 
 - `golden_lex.txt` 加 6 条（每种运算符一条），并重生成断言计数。
 - `golden.txt` 加复合赋值用例：SHAPE 会显示展开后的 `Load + Op + Assign` 序列，
@@ -130,7 +143,7 @@ token 数 49 → 55。
 
 | 层 | 改动 |
 | --- | --- |
-| token / lexer | 六个新 token 与前瞻扫描 |
+| token / lexer | 七个新 token：六个符号分支前瞻一位、`/i=` 走 `/` 分支 `test(u"/i=")` 吞 3 字符；`scanIdent` 与关键字表不动 |
 | AST / Parser | `CompoundAssignStmt` 中性节点 |
 | Compiler | 降级为 `ref + Load + rhs + Op + Assign` |
 | opcode / VM | 新增 `Load` 指令 + `HandleDeref` 调用分支，编号表、指令名表同步 |
