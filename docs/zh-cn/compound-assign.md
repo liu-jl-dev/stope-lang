@@ -1,0 +1,150 @@
+# 复合赋值：`+=` 等六个运算符与 `Load` 指令
+
+> 跨实现契约。方案已定夺（2026-12-20，用户拍板**用 `Load`**，不用 `a = a op (...)` 的
+> 纯展开），尚未落地。设计取舍与候选记在 [`open-questions.md`](open-questions.md) OQ-14。
+> 本文给出语法形态、降级产物、新指令语义与同步清单。
+
+## 1. 决定摘要
+
+复合赋值 `a += b` 语义等价于 `a = a + b`，但**左值只求值一次**。为此新增一条 VM 指令
+`Load`（栈效果 `[ref] → [ref, value]`，非破坏读取），而不是在 Parser 里把左值子树复制
+两份展开。
+
+理由：纯展开对标识符左值无害（两次查同一槽），但对宿主引用型左值（`obj.m`、`obj[key]`）
+会把左值表达式求值两次——[`demo/06-gc/ObjectManager.cpp`](../../cpp/demo/06-gc/ObjectManager.cpp)
+的 `At` 每次都 `Bind` 一个新成员描述符，两次求值 = 两次分配，若左值本身含调用则副作用
+也翻倍。主流语言（C/Java/Python/JS）的复合赋值都只求值左值一次，Stope 对齐该语义。
+
+## 2. 语法形态
+
+新增六个 token，均为两个字符、不可有空格：
+
+| 运算符 | token | 等价展开 | 复用 opcode |
+| --- | --- | --- | --- |
+| `+=` | `AddAssign` | `a = a + b` | `Add` |
+| `-=` | `SubAssign` | `a = a - b` | `Sub` |
+| `*=` | `MulAssign` | `a = a * b` | `Mul` |
+| `/=` | `DivAssign` | `a = a / b` | `Div` |
+| `%=` | `ModAssign` | `a = a % b` | `Mod` |
+| `^=` | `PowAssign` | `a = a ^ b` | `Pow` |
+
+不做 `//=` / `idiv=`：整除运算符是关键字 `idiv`，没有对称的单字符形式可拼；`a++` /
+`++a` 也不纳入（自增有左值/右值语义分歧，且要定语句还是表达式，是另一条设计）。
+
+语法类别仍是**语句**，不是表达式：沿用
+[`syntax-reference.md` §3.2](syntax-reference.md) 的 `expr_or_assign_stmt`，扩展为
+`expr [ ("=" | "+=" | ...) expr ] ";"`。因此不能链式复合赋值，也不能嵌进表达式。
+
+Parser 产中性 `CompoundAssignStmt{op, leftExpr, rightExpr}`（op 取六个枚举之一），
+不复制左值子树；降级放 Compiler。这样降级规则集中一处，且与 OQ-11 的 `MemberExpr`
+同构：Parser 只记语法事实，Compiler 决定产物。
+
+## 3. 降级产物
+
+```
+Visit(left 作为 ref)     // IdentExpr → PushId；否则 Visit(left) 得 Handle 引用
+Load                     // → [ref, old]，ref 保留在栈上
+Visit(right)             // → [ref, old, rhs]
+<对应 opcode>            // → [ref, old op rhs]（作用于栈顶两个，ref 在下面不动）
+Assign                   // → []，AtTop(2) 取 ref 写回
+```
+
+栈演变（以 `obj.m += b` 为例）：
+
+```
+At(__obj:at:m, obj)  → [H]          左值求值一次，H 是绑定描述符
+Load                 → [H, old]     HandleDeref(H, out) 读出字段值，H 保留
+PushValue(b)         → [H, old, b]
+Add                  → [H, old+b]   二元运算只消费栈顶两个，ref 在下面
+Assign               → []           HandleAssign(H, old+b)
+```
+
+标识符左值同理，只是 `ref` 是 `PushId` 压的槽号引用，`Load` 读 `variables[idx]`：
+
+```
+PushId(a)   → [ref_a]
+Load        → [ref_a, old]
+PushValue(b)→ [ref_a, old, b]
+Add         → [ref_a, old+b]
+Assign      → []
+```
+
+与手写 `a = a + b` 的产物相比，仅多一条 `Load`、少一次左值求值；其余字节一致。
+这条"仅差一条 Load"可像 OQ-11 那样写成各实现本地单测的对拍断言。
+
+## 4. `Load` 指令语义
+
+新增 opcode `Load`，追加在末尾取编号 **33**（`Return` 之后），总数 33 → 34。
+编号必须由标准钉死且不能重排已分配的号（[vm-guide.md §5](vm-guide.md)），
+所以只能追加、不能插在 `PushValue` 附近。栈效果 `[ref] → [ref, value]`：
+
+| ref 类型 | 行为 |
+| --- | --- |
+| `Identifier`（`PushId` 压入） | 读 `variables[idx]` 的值压栈；ref 原样保留 |
+| `Handle`（宿主引用） | 调 `HandleDeref(s, ref, out)`，把 `out` 压栈；ref 原样保留 |
+| 其它 | 报 `"Load can only read a reference. "`，栈不动 |
+
+要点：
+
+- **非破坏**是 `Load` 与现有 `derefRValue` 的根本区别。后者先 `Clear2` 旧句柄再
+  `Move` 进值，栈顶的 ref 被就地替换——这正是纯展开做不到的原因。
+- `HandleDeref` 是 OQ-11 加的**第四个宿主开口**，签名 `HandleDeref(s, handle, out)`，
+  `out` 是独立输出参数，天然适合非破坏读取。`Load` 直接复用它，不再加宿主开口。
+- `Load` 是**通用指令**，不只服务复合赋值。将来 `a.m++`、`obj[key] += b` 等任何
+  "读引用但保留引用"的场景都能复用；这次把它做成独立 opcode 而非融合进 `Assign`，
+  就是为这个通用性。
+
+## 5. 左值范围
+
+支持两类可写引用左值：
+
+1. **标识符** `a += b`：`PushId` 压槽号引用，`Load` 读槽值。
+2. **宿主引用型左值**：`obj.m += b`、`obj[key] += b` 等，只要 `Visit(left)` 压出的是
+   `Handle`（对象模型的成员绑定描述符）。`Load` 走 `HandleDeref`，`Assign` 走
+   `HandleAssign`，语义与原手写赋值完全一致。
+
+**不支持原生 `String` / `BinArr` 元素**：`a[i]` 在原生容器上 `At` 返回的是整数
+**值**而非引用，`Load` 会报 "can only read a reference"，`Assign` 也认不了。这与现状
+`s[i] = 1` 不被支持一致（只有宿主容器通过 `HandleAt` 返回绑定描述符才可写），不是
+复合赋值引入的新限制。
+
+左值校验沿用现状：Parser 仍不做左值检查（OQ-4 待定夺），`1 += 2;` 语法通过，
+运行期 `Load` 干净报错。
+
+## 6. 词法与 golden
+
+lexer 在 `+` `-` `*` `/` `%` `^` 的分支加一位前瞻：紧跟 `=` 时出复合 token，否则
+按原单字符运算符处理。`=` 单独仍是 `Assign`；`==` 已是 `EQ`，不受影响。
+token 数 49 → 55。
+
+- `golden_lex.txt` 加 6 条（每种运算符一条），并重生成断言计数。
+- `golden.txt` 加复合赋值用例：SHAPE 会显示展开后的 `Load + Op + Assign` 序列，
+  是新增条目，不影响既有用例编号。
+- 各实现本地单测加"与手写展开仅差一条 Load"的逐字节断言（Prefix 模式与
+  Subscript 模式各测一遍，覆盖 §5 两类左值）。
+
+## 7. 同步清单与前置
+
+十份实现（cpp / gdscript / nodejs / csharp / python / rust / lua / go / zig / java）
+全要改：
+
+| 层 | 改动 |
+| --- | --- |
+| token / lexer | 六个新 token 与前瞻扫描 |
+| AST / Parser | `CompoundAssignStmt` 中性节点 |
+| Compiler | 降级为 `ref + Load + rhs + Op + Assign` |
+| opcode / VM | 新增 `Load` 指令 + `HandleDeref` 调用分支，编号表、指令名表同步 |
+
+**前置**：`HandleDeref` 目前**只有 C++ 落地**，其余九份还是三开口。加 `Load` 必须
+先把这九份的 `HandleDeref` 补齐（默认实现原样返回即可，与 C++ 保持一致），否则
+`Load` 对 `Handle` 无路可走。这一步与 `Load` 一起做，正好补上 OQ-11 留下的落地差异。
+
+文档同步：`syntax-reference.md` §2.7 / §3.2 / §4 运算符优先级表、`vm-guide.md` §5
+指令表、`compiler-test-plan.md`、跨实现 quick-start，以及本契约文档。
+
+## 8. 落地后
+
+按发布纪律：加 opcode 与 token 属于"改变公开词法/指令表"的跨实现变更，随下一个
+次版本发布（当前 0.6.0 → 0.7.0）；CHANGELOG 记录新指令、新 token 与不兼容点
+（旧代码不含这些字符序列，实际不产生兼容性问题）。落地后本条转入 §4 索引，
+详情留在本文件。

@@ -21,7 +21,9 @@
 
 ## 2. 已定夺未落地
 
-（空）
+| 编号 | 决定（日期） | 详情 |
+| --- | --- | --- |
+| OQ-14 | **复合赋值 `+=` 等六运算符，用新指令 `Load` 实现左值一次求值**（2026-12-20 用户拍板）：`a += b` 等价 `a = a + b` 但左值只求值一次。否决纯展开方案（对宿主引用型左值会 `At` 两次、两次 `Bind` 分配）。Parser 产中性 `CompoundAssignStmt`，Compiler 降级为 `ref + Load + rhs + Op + Assign`；新增 opcode `Load`（编号 33、总数 34，栈效果 `[ref] → [ref, value]`、非破坏、复用 OQ-11 的 `HandleDeref` 开口）。六个 token（49→55），左值限标识符与宿主 `Handle`（原生 String/BinArr 元素不支持，同现状）；不做 `//=` / `idiv=` / `a++`。**前置**：九份实现补齐 `HandleDeref`（目前仅 C++ 有），顺带抹平 OQ-11 落地差异。随下次版本发布 | [compound-assign.md](compound-assign.md) |
 
 ## 3. 已否决
 
