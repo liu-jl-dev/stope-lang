@@ -387,6 +387,23 @@ pub const Compiler = struct {
                 try self.emitOp(.Assign);
                 self.stack.dec(2);
             },
+            .compound_assign_stmt => |a| {
+                // OQ-14：左值只求值一次。ref + Load + rhs + Op + Assign。
+                if (a.left.data == .ident_expr) {
+                    const name = a.left.data.ident_expr;
+                    const idx = try self.identSlot(name);
+                    try self.emitOp(.PushId);
+                    try self.emitIndex(idx);
+                    self.stack.inc(1);
+                } else try self.visitExpr(a.left);
+                try self.emitOp(.Load);
+                self.stack.inc(1);
+                try self.visitExpr(a.right);
+                try self.emitOp(compoundAssignOpcode(a.op));
+                self.stack.dec(1);
+                try self.emitOp(.Assign);
+                self.stack.dec(2);
+            },
             .break_stmt => try self.visitBreak(),
             .continue_stmt => try self.visitContinue(),
             .defer_stmt => |inner| {
@@ -818,6 +835,14 @@ fn constIndex(comptime T: type, alloc: std.mem.Allocator, pool: *std.ArrayList(T
 fn valuesEqual(comptime T: type, a: T, b: T) bool {
     if (T == []const u8) return std.mem.eql(u8, a, b);
     return a == b;
+}
+
+fn compoundAssignOpcode(cop: TokenType) Opcode {
+    return switch (cop) {
+        .AddAssign => .Add, .SubAssign => .Sub, .MulAssign => .Mul,
+        .DivAssign => .Div, .ModAssign => .Mod, .IDivAssign => .IDiv,
+        .PowAssign => .Pow, else => .Pop,
+    };
 }
 
 fn binaryOpcode(t: TokenType) Opcode {

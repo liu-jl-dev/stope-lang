@@ -19,6 +19,8 @@ ast.NodeType = {
     StringExpr = 20, IdentExpr = 21, ArgcExpr = 22, ArgsExpr = 23,
     UnaryOpExpr = 24, BinaryOpExpr = 25, CallExpr = 26, AtExpr = 27,
     CustomOpcodeExpr = 28, MemberExpr = 29,
+    CustomOpcodeExpr = 28, MemberExpr = 29,
+    CompoundAssignStmt = 30, -- OQ-14
 }
 local NT = ast.NodeType
 
@@ -167,6 +169,11 @@ end
 
 --- `.` 取成员的中性节点：name 是标识符 token 的文本载荷（UTF-8 字节串，可带冒号段），
 --- 降级时机留给编译器。
+-- OQ-14：复合赋值中性节点
+function ast.CompoundAssignStmt(line)
+    return { line = line or -1, nt = NT.CompoundAssignStmt, op = T.AddAssign, left_expr = nil, right_expr = nil }
+end
+
 function ast.MemberExpr(line)
     return { line = line or -1, nt = NT.MemberExpr, container = nil, name = "" }
 end
@@ -265,6 +272,8 @@ function ast.shape_stmt(s)
         return "While(" .. ast.shape_expr(s.cond) .. "){" .. ast.shape_prog(s.prog) .. "}"
     elseif t == NT.AssignStmt then
         return "Assign(" .. ast.shape_expr(s.left_expr) .. ", " .. ast.shape_expr(s.right_expr) .. ")"
+    elseif t == NT.CompoundAssignStmt then
+        return "CompAssign(" .. token_mod.type_name(s.op) .. ", " .. ast.shape_expr(s.left_expr) .. ", " .. ast.shape_expr(s.right_expr) .. ")"
     elseif t == NT.BreakStmt then
         return "Break"
     elseif t == NT.ContinueStmt then

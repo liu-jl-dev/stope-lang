@@ -1,6 +1,6 @@
 // Program 反汇编（调试用）—— 端口 cpp/include/stope/debug.hpp 的 Disasm。
 //
-// 内置 33 条指令的名字与「是否带操作数」是固定的；自定义指令（编号 > Opcode.Return）
+// 内置 34 条指令的名字与「是否带操作数」是固定的；自定义指令（编号 > Opcode.Load）
 // 的名字、参数个数只有 CustomOpcodeConfig 知道。所以产物里只要可能有自定义指令，
 // 就得用 Disasm(program, config) 打印：
 //   * 不带 config 只能用 Custom#编号 占位，而且变长指令后面那个「参数个数」会被
@@ -22,7 +22,7 @@ const kBuiltinOpcodeNames = [
   'Pow', 'Mul', 'Div', 'IDiv', 'Mod',
   'Add', 'Sub', 'EQ', 'NE', 'LT',
   'LE', 'GT', 'GE', 'If', 'GoTo',
-  'GetArg', 'ArgNum', 'Return',
+  'GetArg', 'ArgNum', 'Return', 'Load',
 ]
 const kBuiltinOpcodeCount = kBuiltinOpcodeNames.length
 
@@ -108,7 +108,7 @@ export function Disasm(prog, config = null) {
       } else {
         // 编号不认识就只能印数字。绝不能猜「有没有操作数」，否则会把下一条
         // 指令当成操作数吃掉、后面整段错位。
-        name = raw > Opcode.Return ? 'Custom' + raw : 'Op#' + raw
+        name = raw > Opcode.Load ? 'Custom' + raw : 'Op#' + raw
         unknown.add(raw)
       }
     }
@@ -161,7 +161,7 @@ export function Disasm(prog, config = null) {
   ss += 'required stack size: ' + prog.requiredStackSize + '\n'
 
   for (const raw of unknown) {
-    if (raw > Opcode.Return) {
+    if (raw > Opcode.Load) {
       warnings.push(
         `opcode #${raw} is not a builtin; pass the CustomOpcodeConfig to Disasm() to decode it.`,
       )

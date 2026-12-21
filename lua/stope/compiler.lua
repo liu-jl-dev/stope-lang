@@ -17,6 +17,7 @@ local opcode_mod = require("stope.opcode")
 local scope_context = require("stope.scope_context")
 local expr_optim = require("stope.expr_optim")
 local utf = require("stope.utf")
+local compound_assign_opcode -- OQ-14：前向声明（定义在文件后段）
 
 local Compiler = {}
 local MT = { __index = Compiler }
@@ -215,6 +216,7 @@ local VISIT_MAP = {
     [NT.IfStmt] = "visit_if_stmt",
     [NT.WhileStmt] = "visit_while_stmt",
     [NT.AssignStmt] = "visit_assign_stmt",
+    [NT.CompoundAssignStmt] = "visit_compound_assign_stmt",
     [NT.BreakStmt] = "visit_break_stmt",
     [NT.ContinueStmt] = "visit_continue_stmt",
     [NT.DeferStmt] = "visit_defer_stmt",
@@ -642,6 +644,20 @@ function Compiler:visit_assign_stmt(s)
     self.stack_size_mgr:dec(2)
 end
 
+function Compiler:visit_compound_assign_stmt(s)
+    -- OQ-14：左值只求值一次。ref + Load + rhs + Op + Assign。
+    if s.left_expr.nt == NT.IdentExpr then
+        local idx = self:ident_slot(s.left_expr.ident)
+        self:emit_op(Opcode.PushId); self:emit_index(idx); self.stack_size_mgr:inc()
+    else
+        self:visit(s.left_expr)
+    end
+    self:emit_op(Opcode.Load); self.stack_size_mgr:inc()
+    self:visit(s.right_expr)
+    self:emit_op(compound_assign_opcode(s.op)); self.stack_size_mgr:dec()
+    self:emit_op(Opcode.Assign); self.stack_size_mgr:dec(2)
+end
+
 function Compiler:visit_break_stmt(s)
     -- 找最内层 WhileScope。途中先撞到 defer 载荷边界 = 目标循环在载荷外：
     -- 载荷在退出点才执行，break 从收尾代码里跳回主流程是灾难语义，禁。
@@ -967,6 +983,16 @@ function Compiler:visit_body_as_block(p)
 end
 
 --- 二元运算符 -> 指令。注意二元 - 是 Sub 而不是 Minus。
+compound_assign_opcode = function(op)
+    if op == T.AddAssign then return Opcode.Add end
+    if op == T.SubAssign then return Opcode.Sub end
+    if op == T.MulAssign then return Opcode.Mul end
+    if op == T.DivAssign then return Opcode.Div end
+    if op == T.ModAssign then return Opcode.Mod end
+    if op == T.IDivAssign then return Opcode.IDiv end
+    return Opcode.Pow
+end
+
 function binary_opcode(op)
     if op == T.EQ then return Opcode.EQ end
     if op == T.NE then return Opcode.NE end

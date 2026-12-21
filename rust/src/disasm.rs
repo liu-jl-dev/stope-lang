@@ -98,7 +98,7 @@ pub fn disasm(prog: &Program, config: Option<&CustomOpcodeConfig>) -> String {
             has_arg = it.1;
         } else {
             // 编号不认识就只能印数字。绝不能猜「有没有操作数」。
-            name = if raw > Opcode::Return as i32 {
+            name = if raw > Opcode::Load as i32 {
                 format!("Custom{}", raw)
             } else {
                 format!("Op#{}", raw)
@@ -181,7 +181,7 @@ pub fn disasm(prog: &Program, config: Option<&CustomOpcodeConfig>) -> String {
     ss += &format!("required stack size: {}\n", prog.required_stack_size);
 
     for raw in &unknown {
-        if *raw > Opcode::Return as i32 {
+        if *raw > Opcode::Load as i32 {
             warnings.push(format!(
                 "opcode #{} is not a builtin; pass the CustomOpcodeConfig to Disasm() to decode it.",
                 raw

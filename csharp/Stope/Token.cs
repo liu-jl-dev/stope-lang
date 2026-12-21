@@ -59,6 +59,13 @@ public enum TokenType
     Export = 46,    // export
     Custom = 47,    // 自定义指令
     Dot = 48,       // . 取成员（a.m）
+    AddAssign = 49, // +=
+    SubAssign = 50, // -=
+    MulAssign = 51, // *=
+    DivAssign = 52, // /=
+    ModAssign = 53, // %=
+    IDivAssign = 54, // /i=
+    PowAssign = 55, // ^=
 }
 
 /// <summary>

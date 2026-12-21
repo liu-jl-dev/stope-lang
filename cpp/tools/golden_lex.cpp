@@ -252,6 +252,16 @@ int main() {
       // ---- 混合长例子 ----
       {"LEX-MIX-01", "let a = 1 + 2.5; // c\n return a;"},
       {"LEX-MIX-02", "if a { b[0] = 'x 41'; }"},
+      // ---- OQ-14 复合赋值 token ----
+      {"LEX-CA-01", "a += b"},
+      {"LEX-CA-02", "a -= b"},
+      {"LEX-CA-03", "a *= b"},
+      {"LEX-CA-04", "a /= b"},
+      {"LEX-CA-05", "a %= b"},
+      {"LEX-CA-06", "a /i= b"},
+      {"LEX-CA-07", "a ^= b"},
+      {"LEX-CA-08", "+= -= *= /= %= /i= ^="},
+      {"LEX-CA-09", "a /i = b"},
   };
   for (auto& c : cs) one(c.id, c.src);
   return 0;

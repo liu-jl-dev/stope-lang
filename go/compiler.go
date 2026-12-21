@@ -527,6 +527,8 @@ func (c *Compiler) visit(n Node) {
 		c.visitWhileStmt(e)
 	case *AssignStmt:
 		c.visitAssignStmt(e)
+	case *CompoundAssignStmt:
+		c.visitCompoundAssignStmt(e)
 	case *BreakStmt:
 		c.visitBreakStmt(e)
 	case *ContinueStmt:
@@ -912,6 +914,20 @@ func (c *Compiler) visitAssignStmt(s *AssignStmt) {
 	c.stackSizeMgr.dec(2)
 }
 
+func (c *Compiler) visitCompoundAssignStmt(s *CompoundAssignStmt) {
+	// OQ-14：左值只求值一次。ref + Load + rhs + Op + Assign。
+	if id, ok := s.LeftExpr.(*IdentExpr); ok {
+		idx := c.identSlot(id.Ident)
+		c.emitOp(OpPushId); c.emitIndex(idx); c.stackSizeMgr.inc(1)
+	} else {
+		c.visit(s.LeftExpr)
+	}
+	c.emitOp(OpLoad); c.stackSizeMgr.inc(1)
+	c.visit(s.RightExpr)
+	c.emitOp(compoundAssignOpcode(s.Op)); c.stackSizeMgr.dec(1)
+	c.emitOp(OpAssign); c.stackSizeMgr.dec(2)
+}
+
 func (c *Compiler) visitBreakStmt(s *BreakStmt) {
 	// 找最内层 WhileScope。途中先撞到 defer 载荷边界 = 目标循环在载荷外：
 	// 载荷在退出点才执行，break 从收尾代码里跳回主流程是灾难语义，禁。
@@ -1171,6 +1187,18 @@ func bytesEqual(a, b []byte) bool {
 	return true
 }
 
+func compoundAssignOpcode(op TokenType) Opcode {
+	switch op {
+	case TAddAssign: return OpAdd
+	case TSubAssign: return OpSub
+	case TMulAssign: return OpMul
+	case TDivAssign: return OpDiv
+	case TModAssign: return OpMod
+	case TIDivAssign: return OpIDiv
+	default: return OpPow
+	}
+}
+
 func binaryOpcode(op TokenType) Opcode {
 	// 二元运算符 → 指令。注意二元 - 是 Sub 而不是 Minus。
 	switch op {
@@ -1209,7 +1237,7 @@ func binaryOpcode(op TokenType) Opcode {
 // Python tests/golden.py 的 dump_program —— 不进库，只在测试里用。
 func DumpProgram(prog *Program, custom *CustomOpcodeConfig) string {
 	hasArg := func(op int) bool {
-		if op > int(OpReturn) {
+		if op > int(OpLoad) {
 			if custom == nil {
 				return false
 			}
@@ -1235,7 +1263,10 @@ func DumpProgram(prog *Program, custom *CustomOpcodeConfig) string {
 		if op <= int(OpArgNum) {
 			return false
 		}
-		return true
+		if op <= int(OpReturn) {
+			return true
+		}
+		return false // OpLoad 无操作数
 	}
 
 	out := "code["
@@ -1247,7 +1278,7 @@ func DumpProgram(prog *Program, custom *CustomOpcodeConfig) string {
 		}
 		op := ops[i]
 		i++
-		if op > int(OpReturn) {
+		if op > int(OpLoad) {
 			out += "Opcode(" + strconv.Itoa(op) + ")"
 		} else {
 			out += OpcodeName[op]

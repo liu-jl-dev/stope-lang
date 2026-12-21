@@ -52,6 +52,13 @@ TokenType[TokenType["Export"] = 45] = "Export"     // export
 TokenType[TokenType["Custom"] = 46] = "Custom"     // 自定义指令
 TokenType[TokenType["Defer"] = 47] = "Defer"       // defer
 TokenType[TokenType["Dot"] = 48] = "Dot"             // . 取成员（a.m）
+TokenType[TokenType["AddAssign"] = 49] = "AddAssign"
+TokenType[TokenType["SubAssign"] = 50] = "SubAssign"
+TokenType[TokenType["MulAssign"] = 51] = "MulAssign"
+TokenType[TokenType["DivAssign"] = 52] = "DivAssign"
+TokenType[TokenType["ModAssign"] = 53] = "ModAssign"
+TokenType[TokenType["IDivAssign"] = 54] = "IDivAssign"
+TokenType[TokenType["PowAssign"] = 55] = "PowAssign"
 
 Object.freeze(TokenType)
 

@@ -13,11 +13,11 @@ public final class Dump {
         "Assign", "PushNull", "PushFalse", "PushTrue", "PushInt", "PushFloat",
         "PushString", "PushBinArr", "PushValue", "PushId", "Call", "At", "Pop",
         "Minus", "Not", "Pow", "Mul", "Div", "IDiv", "Mod", "Add", "Sub", "EQ",
-        "NE", "LT", "LE", "GT", "GE", "If", "GoTo", "GetArg", "ArgNum", "Return"
+        "NE", "LT", "LE", "GT", "GE", "If", "GoTo", "GetArg", "ArgNum", "Return", "Load"
     };
 
     private static boolean hasArg(int op, Opcode.CustomOpcodeConfig cfg) {
-        if (op > Opcode.Return) {
+        if (op > Opcode.Load) {
             if (cfg == null) return false;
             for (Opcode.CustomOpcode info : cfg.opcodes.values())
                 if (info.opcode == op) return info.varArg;
@@ -59,7 +59,7 @@ public final class Dump {
             if (i > 0) out.append(' ');
             int o = ops.get(i) & 0xffff;
             i++;
-            if (o > Opcode.Return) out.append("Opcode(").append(o).append(')');
+            if (o > Opcode.Load) out.append("Opcode(").append(o).append(')');
             else out.append(BUILTIN_NAMES[o]);
             if (hasArg(o, cfg) && i < ops.size()) {
                 int arg = (short) (int) ops.get(i);

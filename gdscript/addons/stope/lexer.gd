@@ -69,7 +69,14 @@ class Token:
 		Export,		#  export
 		Custom,		#  自定义指令
 		Dot,		#  . 取成员（a.m）
-	} # 共 49 个
+		AddAssign,	#  +=
+		SubAssign,	#  -=
+		MulAssign,	#  *=
+		DivAssign,	#  /=
+		ModAssign,	#  %=
+		IDivAssign,	#  /i=
+		PowAssign,	#  ^=
+	} # 共 56 个
 	static func type_name(t:int) -> String:
 		return Type.keys()[t] if t >= 0 and t < Type.size() else str("?", t)
 
@@ -121,12 +128,25 @@ class Lexer:
 		elif input[0] == '=':
 			if test('=', 1): take(token, Token.Type.EQ, 2)
 			else: take(token, Token.Type.Assign, 1)
-		elif input[0] == '+': take(token, Token.Type.Add, 1)
-		elif input[0] == '-': take(token, Token.Type.Sub, 1)
-		elif input[0] == '*': take(token, Token.Type.Mul, 1)
-		elif input[0] == '/': take(token, Token.Type.Div, 1)
-		elif input[0] == '%': take(token, Token.Type.Mod, 1)
-		elif input[0] == '^': take(token, Token.Type.Pow, 1)
+		elif input[0] == '+':
+			if test('=', 1): take(token, Token.Type.AddAssign, 2)
+			else: take(token, Token.Type.Add, 1)
+		elif input[0] == '-':
+			if test('=', 1): take(token, Token.Type.SubAssign, 2)
+			else: take(token, Token.Type.Sub, 1)
+		elif input[0] == '*':
+			if test('=', 1): take(token, Token.Type.MulAssign, 2)
+			else: take(token, Token.Type.Mul, 1)
+		elif input[0] == '/':
+			if test('/i=', 0): take(token, Token.Type.IDivAssign, 3)
+			elif test('=', 1): take(token, Token.Type.DivAssign, 2)
+			else: take(token, Token.Type.Div, 1)
+		elif input[0] == '%':
+			if test('=', 1): take(token, Token.Type.ModAssign, 2)
+			else: take(token, Token.Type.Mod, 1)
+		elif input[0] == '^':
+			if test('=', 1): take(token, Token.Type.PowAssign, 2)
+			else: take(token, Token.Type.Pow, 1)
 		elif input[0] == '!':
 			if test('=', 1): take(token, Token.Type.NE, 2)
 			else: take(token, Token.Type.Not, 1)

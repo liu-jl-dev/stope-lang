@@ -10,11 +10,11 @@ const builtin_names = [_][]const u8{
     "Assign", "PushNull", "PushFalse", "PushTrue", "PushInt", "PushFloat",
     "PushString", "PushBinArr", "PushValue", "PushId", "Call", "At", "Pop",
     "Minus", "Not", "Pow", "Mul", "Div", "IDiv", "Mod", "Add", "Sub", "EQ",
-    "NE", "LT", "LE", "GT", "GE", "If", "GoTo", "GetArg", "ArgNum", "Return",
+    "NE", "LT", "LE", "GT", "GE", "If", "GoTo", "GetArg", "ArgNum", "Return", "Load",
 };
 
 fn hasArg(op: u16, cfg: ?*opcode.CustomOpcodeConfig) bool {
-    if (op > @intFromEnum(Opcode.Return)) {
+    if (op > @intFromEnum(Opcode.Load)) {
         if (cfg == null) return false;
         var it = cfg.?.opcodes.valueIterator();
         while (it.next()) |info| {
@@ -65,7 +65,7 @@ pub fn dumpProgram(alloc: std.mem.Allocator, prog: *const stope.program.Program,
         const o: u16 = @bitCast(ops[i]);
         i += 1;
         var buf: [32]u8 = undefined;
-        if (o > @intFromEnum(Opcode.Return)) {
+        if (o > @intFromEnum(Opcode.Load)) {
             try out.appendSlice(alloc, try std.fmt.bufPrint(&buf, "Opcode({d})", .{o}));
         } else {
             try out.appendSlice(alloc, builtin_names[o]);

@@ -300,6 +300,29 @@ func opAssign(s *State) {
 	s.popN(2)
 }
 
+// OQ-14：非破坏读引用，栈 [ref] -> [ref, value]。
+func opLoad(s *State) {
+	if len(s.Stack) == 0 {
+		s.Error("stack underflow. ")
+		return
+	}
+	ref := s.Stack[len(s.Stack)-1]
+	var value Value
+	switch v := ref.(type) {
+	case Identifier:
+		value = s.Variables[v.Index]
+	case *Handle:
+		value = s.Api.HandleDeref(s, v)
+		if s.HasError() {
+			return
+		}
+	default:
+		s.Error("Load can only read a reference. ")
+		return
+	}
+	s.Stack = append(s.Stack, value)
+}
+
 func opPushNull(s *State)  { s.Stack = append(s.Stack, nil) }
 func opPushFalse(s *State) { s.pushInt(0) }
 func opPushTrue(s *State)  { s.pushInt(1) }
@@ -760,6 +783,8 @@ type Api interface {
 	// OpTable 指令分派表：下标 = 指令编号，稠密。
 	OpTable() []func(*State)
 
+	// OQ-14：Handle 作右值时的读值。
+	HandleDeref(s *State, handle *Handle) Value
 	HandleAt(s *State, handle *Handle, key Value) Value
 	HandleAssign(s *State, handle *Handle, value Value)
 	HandleCall(s *State, handle *Handle, args []Value) Value
@@ -779,12 +804,15 @@ func NewApi() *BaseApi {
 		opPow, opMul, opDiv, opIDiv, opMod,
 		opAdd, opSub, opEQ, opNE, opLT,
 		opLE, opGT, opGE, opIf, opGoTo,
-		opGetArg, opArgNum, opReturn,
+		opGetArg, opArgNum, opReturn, opLoad,
 	}}
 }
 
 // OpTable 实现 Api 接口。
 func (a *BaseApi) OpTable() []func(*State) { return a.OpMap }
+
+// HandleDeref 默认原样返回（OQ-14）。
+func (a *BaseApi) HandleDeref(_s *State, handle *Handle) Value { return handle }
 
 // HandleAt 默认报错（宿主内嵌 BaseApi 后覆写）。
 func (a *BaseApi) HandleAt(_s *State, _handle *Handle, _key Value) Value {

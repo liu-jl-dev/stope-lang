@@ -246,6 +246,17 @@ def run(rep) -> None:
     # ==================== 自定义指令 ====================
     _custom_opcode(rep)
 
+    # ==================== OQ-14 复合赋值 ====================
+    _returns(rep, "V-42", "a = 10; a += 5; return a;", "[15]")
+    _returns(rep, "V-42", "a = 10; a -= 3; return a;", "[7]")
+    _returns(rep, "V-42", "a = 10; a *= 3; return a;", "[30]")
+    _returns(rep, "V-42", "a = 10; a /= 4; return a;", "[2.5]")
+    _returns(rep, "V-42", "a = 10; a %= 3; return a;", "[1]")
+    _returns(rep, "V-42", "a = 10; a /i= 3; return a;", "[3]")
+    _returns(rep, "V-42", "a = 2; a ^= 3; return a;", "[8]")
+    _errs(rep, "V-42", "let s = 'ab'; s[0] = 1;",
+          "no implement for value type. ")
+
     # ==================== run 与 step 等价 ====================
     _run_step_equivalence(rep)
 
@@ -338,7 +349,7 @@ def _error_index(rep) -> None:
 
 
 def _custom_opcode(rep) -> None:
-    """自定义指令（编号 >= 33）能跑、能报错，且 ``set_opcode`` 会把中间补齐。"""
+    """自定义指令（编号 >= kFirstCustomOpcode）能跑、能报错，且 ``set_opcode`` 会把中间补齐。"""
     cfg = CustomOpcodeConfig()
     cfg.add_custom_opcode("my:boom", kFirstCustomOpcode, 0)
     prog, errs = _compile("my:boom();", cfg)
@@ -360,7 +371,7 @@ def _custom_opcode(rep) -> None:
     rep.check_int("V-05", "错误条数", 1, len(s.errors))
     rep.check("V-05", "错误全文", "0: boom. ", "|".join(s.errors))
 
-    # 跳号注册：33 是刚注册的，34/35 必须补成占位函数而不是留空（留空会在 Run 时
+    # 跳号注册：kFirstCustomOpcode 是刚注册的，+1/+2 必须补成占位函数而不是留空（留空会在 Run 时
     # 抛 IndexError，看起来像「产物坏了」而不是「表没填」）
     api2 = Api()
     rep.check_int("V-05b", "内置表长度", kFirstCustomOpcode, len(api2.op_map))

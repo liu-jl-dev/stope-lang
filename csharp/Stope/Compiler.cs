@@ -676,6 +676,22 @@ public sealed class Compiler : AstVisitor
         _stackSizeMgr.Dec(2);
     }
 
+    public override void OnVisitCompoundAssignStmt(CompoundAssignStmt s)
+    {
+        // OQ-14：左值只求值一次。ref + Load + rhs + Op + Assign。
+        if (s.LeftExpr is null || s.RightExpr is null) return;
+        if (s.LeftExpr.NodeType == AstNodeType.IdentExpr)
+        {
+            int idx = IdentSlot(((IdentExpr)s.LeftExpr).Ident);
+            EmitOp(Opcode.PushId); EmitIndex(idx); _stackSizeMgr.Inc();
+        }
+        else Visit(s.LeftExpr);
+        EmitOp(Opcode.Load); _stackSizeMgr.Inc();
+        Visit(s.RightExpr);
+        EmitOp(CompoundAssignOpcode(s.Op)); _stackSizeMgr.Dec();
+        EmitOp(Opcode.Assign); _stackSizeMgr.Dec(2);
+    }
+
     public override void OnVisitBreakStmt(BreakStmt s)
     {
         // 找最内层 WhileScope。途中先撞到 defer 载荷边界 = 目标循环在载荷外：
@@ -998,6 +1014,14 @@ public sealed class Compiler : AstVisitor
     }
 
     /// <summary>二元运算符 → 指令。注意二元 <c>-</c> 是 Sub 而不是 Minus。</summary>
+    private static Opcode CompoundAssignOpcode(TokenType op) => op switch
+    {
+        TokenType.AddAssign => Opcode.Add, TokenType.SubAssign => Opcode.Sub,
+        TokenType.MulAssign => Opcode.Mul, TokenType.DivAssign => Opcode.Div,
+        TokenType.ModAssign => Opcode.Mod, TokenType.IDivAssign => Opcode.IDiv,
+        TokenType.PowAssign => Opcode.Pow, _ => Opcode.Pop,
+    };
+
     private static Opcode BinaryOpcode(TokenType op) => op switch
     {
         TokenType.EQ => Opcode.EQ,

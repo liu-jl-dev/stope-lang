@@ -271,6 +271,16 @@ public final class Compiler {
             } else visitExpr(x.left);
             visitExpr(x.right);
             emitOp(Opcode.Assign); stack.dec(2);
+        } else if (s instanceof Ast.CompoundAssignStmt x) {
+            // OQ-14：左值只求值一次。ref + Load + rhs + Op + Assign。
+            if (x.left instanceof IdentExpr id) {
+                int idx = identSlot(id.name);
+                emitOp(Opcode.PushId); emitIndex(idx); stack.inc(1);
+            } else visitExpr(x.left);
+            emitOp(Opcode.Load); stack.inc(1);
+            visitExpr(x.right);
+            emitOp(compoundAssignOpcode(x.op)); stack.dec(1);
+            emitOp(Opcode.Assign); stack.dec(2);
         } else if (s instanceof BreakStmt) visitBreak();
         else if (s instanceof ContinueStmt) visitContinue();
         else if (s instanceof DeferStmt x) {
@@ -560,6 +570,16 @@ public final class Compiler {
         pool.add(v);
         return pool.size() - 1;
     }
+    private static int compoundAssignOpcode(int op) {
+        if (op == TokenType.AddAssign) return Opcode.Add;
+        if (op == TokenType.SubAssign) return Opcode.Sub;
+        if (op == TokenType.MulAssign) return Opcode.Mul;
+        if (op == TokenType.DivAssign) return Opcode.Div;
+        if (op == TokenType.ModAssign) return Opcode.Mod;
+        if (op == TokenType.IDivAssign) return Opcode.IDiv;
+        return Opcode.Pow;
+    }
+
     private static int binaryOpcode(int t) {
         return switch (t) {
             case TokenType.EQ -> Opcode.EQ; case TokenType.NE -> Opcode.NE;

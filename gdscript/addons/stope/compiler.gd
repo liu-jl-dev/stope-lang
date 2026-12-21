@@ -437,6 +437,30 @@ class Compiler extends "res://addons/stope/ast_visitor.gd".ASTVisitor:
 			visit(s.left_expr)
 		visit(s.right_expr)
 		_emit_op(Op.Assign); stack_size_mgr.dec(2)
+	func on_visit_compound_assign_stmt(s:Ast.CompoundAssignStmt) -> void:
+		# OQ-14：左值只求值一次。ref + Load + rhs + Op + Assign。
+		if s.left_expr.node_type == Ast.NodeType.IdentExpr:
+			var e:Ast.IdentExpr = s.left_expr
+			var idx:int = _ident_slot(e.ident)
+			_emit_op(Op.PushId); _emit_index(idx); stack_size_mgr.inc()
+		else:
+			visit(s.left_expr)
+		_emit_op(Op.Load); stack_size_mgr.inc()
+		visit(s.right_expr)
+		_emit_op(_compound_op(s.op)); stack_size_mgr.dec()
+		_emit_op(Op.Assign); stack_size_mgr.dec(2)
+
+	func _compound_op(op:int) -> int:
+		var T = TokenType
+		var O = Op
+		if op == T.AddAssign: return O.Add
+		if op == T.SubAssign: return O.Sub
+		if op == T.MulAssign: return O.Mul
+		if op == T.DivAssign: return O.Div
+		if op == T.ModAssign: return O.Mod
+		if op == T.IDivAssign: return O.IDiv
+		return O.Pow
+
 	func on_visit_break_stmt(s:Ast.BreakStmt) -> void:
 		# 找最内层 WhileScope。途中先撞到 defer 载荷边界 = 目标循环在载荷外：
 		# 载荷在退出点才执行，break 从收尾代码里跳回主流程是灾难语义，禁。

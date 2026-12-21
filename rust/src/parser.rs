@@ -467,6 +467,12 @@ impl Parser {
         Some(Stmt::Continue(line))
     }
 
+    fn is_compound_assign(t: TokenType) -> bool {
+        matches!(t, TokenType::AddAssign | TokenType::SubAssign | TokenType::MulAssign |
+                   TokenType::DivAssign | TokenType::ModAssign | TokenType::IDivAssign |
+                   TokenType::PowAssign)
+    }
+
     fn parse_expr_or_assign_stmt(&mut self, depth: i32) -> Option<Stmt> {
         let left_expr = self.parse_expr(ast::precedence::LOWEST, depth)?;
         self.next_token(); // 到达 = 或 ;
@@ -489,6 +495,21 @@ impl Parser {
             return Some(Stmt::Assign { line, left: Box::new(left_expr), right: Box::new(right) });
         }
         let l = self.cur_token.line;
+        if Self::is_compound_assign(self.cur_token.type_) {
+            let op = self.cur_token.type_;
+            self.next_token();
+            let line = left_expr.line();
+            let right = self
+                .parse_expr(ast::precedence::LOWEST, depth)
+                .unwrap_or(Expr::Err(-1));
+            self.next_token();
+            if self.cur_token.type_ != TokenType::Semi {
+                let l = self.cur_token.line;
+                self.error(l, "expected \";\" at end of compound assign statement. ");
+            }
+            self.next_token();
+            return Some(Stmt::CompoundAssign { line, op, left: Box::new(left_expr), right: Box::new(right) });
+        }
         self.error(l, "expected \";\" or \"=\". ");
         // 不推进：当前 token 不是合法的语句边界，留给下一轮语句解析。
         let line = left_expr.line();

@@ -341,6 +341,11 @@ pub trait Api {
     /// 指令分派表：下标 = 指令编号，稠密。
     fn op_map(&self) -> &[OpFunc];
 
+    /// OQ-14：Handle 作右值时的读值，默认原样返回。
+    fn handle_deref(&self, _s: &mut State, handle: &Value) -> Value {
+        handle.clone()
+    }
+
     /// Handle 的 At：读经宿主。默认报错。
     fn handle_at(&self, _s: &mut State, _handle: &Value, _key: &Value) -> Value {
         _s.error("no implement for container type. ");
@@ -381,7 +386,7 @@ impl BaseApi {
                 op_pow, op_mul, op_div, op_idiv, op_mod,
                 op_add, op_sub, op_eq, op_ne, op_lt,
                 op_le, op_gt, op_ge, op_if, op_goto,
-                op_get_arg, op_arg_num, op_return,
+                op_get_arg, op_arg_num, op_return, op_load,
             ],
         }
     }
@@ -431,6 +436,29 @@ fn op_assign(s: &mut State) {
     let v = s.at_top(1).clone();
     s.variables[idx] = v;
     s.pop_n(2);
+}
+
+fn op_load(s: &mut State) {
+    // OQ-14：非破坏读引用，栈 [ref] -> [ref, value]。
+    if s.stack.is_empty() {
+        s.error("stack underflow. ");
+        return;
+    }
+    let rv = s.stack.last().unwrap().clone();
+    let value = match &rv {
+        Value::Identifier(idx) => s.variables[*idx as usize].clone(),
+        Value::Handle(_) => {
+            let api = s.api.clone().unwrap();
+            let out = api.handle_deref(s, &rv);
+            if s.has_error() { return; }
+            out
+        }
+        _ => {
+            s.error("Load can only read a reference. ");
+            return;
+        }
+    };
+    s.stack.push(value);
 }
 
 fn op_push_null(s: &mut State) {

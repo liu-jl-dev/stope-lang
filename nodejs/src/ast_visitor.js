@@ -24,6 +24,7 @@ const visitMap = {
   [NodeType.IfStmt]: 'onVisitIfStmt',
   [NodeType.WhileStmt]: 'onVisitWhileStmt',
   [NodeType.AssignStmt]: 'onVisitAssignStmt',
+  [NodeType.CompoundAssignStmt]: 'onVisitCompoundAssignStmt',
   [NodeType.BreakStmt]: 'onVisitBreakStmt',
   [NodeType.ContinueStmt]: 'onVisitContinueStmt',
   [NodeType.DeferStmt]: 'onVisitDeferStmt',
@@ -99,6 +100,10 @@ class ASTVisitor {
   onVisitWhileStmt(s) {
     this.visit(s.cond) // 条件可省（while { }），visit(null) 自己会返回
     this.visit(s.prog)
+  }
+  onVisitCompoundAssignStmt(s) {
+    this.visit(s.leftExpr)
+    this.visit(s.rightExpr)
   }
   onVisitAssignStmt(s) {
     this.visit(s.leftExpr)

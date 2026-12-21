@@ -40,10 +40,11 @@ pub enum Opcode {
     GetArg = 30,
     ArgNum = 31,
     Return = 32,
+    Load = 33, // OQ-14
 }
 
 /// 第一个可用的自定义指令编号（= Return + 1）。
-pub const K_FIRST_CUSTOM_OPCODE: i32 = Opcode::Return as i32 + 1;
+pub const K_FIRST_CUSTOM_OPCODE: i32 = Opcode::Load as i32 + 1;
 
 /// 一条自定义指令的登记项。`arg_num < 0` 表示变长（产物里不带参数）；定长时产物
 /// 紧跟一个操作数（参数个数）。
@@ -85,14 +86,14 @@ impl CustomOpcodeConfig {
 }
 
 /// 内置指令名（反汇编 / 错误信息用；下标即编号）。
-pub const BUILTIN_NAMES: [&str; 33] = [
+pub const BUILTIN_NAMES: [&str; 34] = [
     "Assign", "PushNull", "PushFalse", "PushTrue", "PushInt",
     "PushFloat", "PushString", "PushBinArr", "PushValue", "PushId",
     "Call", "At", "Pop", "Minus", "Not",
     "Pow", "Mul", "Div", "IDiv", "Mod",
     "Add", "Sub", "EQ", "NE", "LT",
     "LE", "GT", "GE", "If", "GoTo",
-    "GetArg", "ArgNum", "Return",
+    "GetArg", "ArgNum", "Return", "Load",
 ];
 
 pub const BUILTIN_COUNT: i32 = BUILTIN_NAMES.len() as i32;

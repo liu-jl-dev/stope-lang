@@ -269,6 +269,19 @@ public final class Lexer {
     }
 
     private void scanPunct(Token t, char c) {
+        if (pos + 2 < input.length() && input.startsWith("/i=", pos)) {
+            t.typ = TokenType.IDivAssign; t.lexeme = "/i="; pos += 3; return;
+        }
+        if (pos + 1 < input.length()) {
+            String two = input.substring(pos, pos + 2);
+            Integer comp = switch (two) {
+                case "+=" -> TokenType.AddAssign; case "-=" -> TokenType.SubAssign;
+                case "*=" -> TokenType.MulAssign; case "/=" -> TokenType.DivAssign;
+                case "%=" -> TokenType.ModAssign; case "^=" -> TokenType.PowAssign;
+                default -> null;
+            };
+            if (comp != null) { t.typ = comp; t.lexeme = two; pos += 2; return; }
+        }
         if (!eof() && pos + 1 < input.length()) {
             String two = input.substring(pos, pos + 2);
             Integer typ = switch (two) {

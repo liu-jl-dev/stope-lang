@@ -43,6 +43,7 @@ const (
 	NAtExpr
 	NCustomOpcodeExpr
 	NMemberExpr
+	NCompoundAssignStmt // OQ-14
 )
 
 // Node 所有 AST 节点的公共接口。
@@ -262,6 +263,16 @@ type BareExpr struct{ NodeBase }
 
 // MemberExpr `.` 取成员的中性节点：只记语法事实，降级时机留给 Compiler。
 // Name 是标识符 token 的文本载荷（可带冒号段），不是子表达式。
+// CompoundAssignStmt OQ-14：复合赋值中性节点。
+type CompoundAssignStmt struct {
+	NodeBase
+	Op TokenType
+	LeftExpr Node
+	RightExpr Node
+}
+
+func (s *CompoundAssignStmt) NodeType() NodeType { return NCompoundAssignStmt }
+
 type MemberExpr struct {
 	NodeBase
 	Container Node
@@ -340,6 +351,8 @@ func ShapeStmt(s Node) string {
 		return "While(" + ShapeExpr(n.Cond) + "){" + ShapeProg(n.Prog) + "}"
 	case *AssignStmt:
 		return "Assign(" + ShapeExpr(n.LeftExpr) + ", " + ShapeExpr(n.RightExpr) + ")"
+	case *CompoundAssignStmt:
+		return "CompAssign(" + TypeName(n.Op) + ", " + ShapeExpr(n.LeftExpr) + ", " + ShapeExpr(n.RightExpr) + ")"
 	case *BreakStmt:
 		return "Break"
 	case *ContinueStmt:

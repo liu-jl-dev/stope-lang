@@ -192,6 +192,16 @@ fn opAssign(s: *State) !void {
         else => try s.addError("no implement for value type. "),
     }
 }
+// OQ-14：非破坏读引用，栈 [ref] -> [ref, value]。
+fn opLoad(s: *State) !void {
+    if (s.stack.items.len == 0) { try s.addError("stack underflow. "); return; }
+    const ref = s.stack.items[s.stack.items.len - 1];
+    switch (ref) {
+        .identifier => |idx| try s.stack.append(s.alloc, s.variables[@intCast(idx)]),
+        else => try s.addError("Load can only read a reference. "),
+    }
+}
+
 fn opPushNull(s: *State) !void { try s.stack.append(s.alloc, .null_); }
 fn opPushFalse(s: *State) !void { try s.stack.append(s.alloc, .{ .integer = 0 }); }
 fn opPushTrue(s: *State) !void { try s.stack.append(s.alloc, .{ .integer = 1 }); }
@@ -429,7 +439,7 @@ fn installBuiltins(map: *std.AutoHashMap(u16, State.Handler)) !void {
         opPow, opMul, opDiv, opIDiv, opMod,
         opAdd, opSub, opEq, opNe, opLt,
         opLe, opGt, opGe, opIf, opGoTo,
-        opGetArg, opArgNum, opReturn,
+        opGetArg, opArgNum, opReturn, opLoad,
     };
     for (handlers, 0..) |h, i| try map.put(@intCast(i), h);
 }

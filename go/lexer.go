@@ -22,6 +22,14 @@ var keywords = map[string]TokenType{
 	"argc": TArgc, "export": TExport,
 }
 
+var threeCharOps = map[string]TokenType{
+	"/i=": TIDivAssign,
+}
+var compoundOps = map[string]TokenType{
+	"+=": TAddAssign, "-=": TSubAssign, "*=": TMulAssign,
+	"/=": TDivAssign, "%=": TModAssign, "^=": TPowAssign,
+}
+
 var twoCharOps = map[string]TokenType{
 	"==": TEQ, "!=": TNE,
 	"<=": TLE, ">=": TGE,
@@ -515,9 +523,23 @@ func (lx *Lexer) analyzeIdent(token *Token, custom *CustomOpcodeConfig) {
 // ---------- 标点 / 空白 ----------
 
 func (lx *Lexer) scanPunct(token *Token, c byte) {
-	// 先按两字符查表（== != <= >= && ||），再按单字符查表
+	// 先按三字符（/i=），再两字符（含复合赋值），最后单字符。
 	r := lx.rest()
+	if len(r) >= 3 {
+		if three, ok := threeCharOps[r[:3]]; ok {
+			token.Type = three
+			token.Lexeme = r[:3]
+			lx.Pos += 3
+			return
+		}
+	}
 	if len(r) >= 2 {
+		if comp, ok := compoundOps[r[:2]]; ok {
+			token.Type = comp
+			token.Lexeme = r[:2]
+			lx.Pos += 2
+			return
+		}
 		if two, ok := twoCharOps[r[:2]]; ok {
 			token.Type = two
 			token.Lexeme = r[:2]

@@ -90,7 +90,7 @@ static func disasm(prog:Program.Program,
 		else:
 			# 编号不认识就只能印数字。**绝不能猜有没有操作数**，否则会把下一条
 			# 指令当成操作数吃掉、后面整段错位。
-			op_name = str('Custom', raw) if raw > Op.Return else str('Op#', raw)
+			op_name = str('Custom', raw) if raw > Op.Load else str('Op#', raw)
 			if not unknown.has(raw): unknown.append(raw)
 		s += _pad_right(str('[', i, ']'), 8)
 		s += _pad_right(op_name, name_width)
@@ -142,7 +142,7 @@ static func disasm(prog:Program.Program,
 
 	unknown.sort()
 	for raw in unknown:
-		if raw > Op.Return:
+		if raw > Op.Load:
 			# 文案与 C++ 的 Disasm 逐字一致（两边同名，不用翻译）
 			warnings.append(str('opcode #', raw, ' is not a builtin; pass the ',
 				'CustomOpcodeConfig to Disasm() to decode it.'))

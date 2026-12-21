@@ -99,6 +99,7 @@ const OP_NAMES = [
   'Add', 'Sub', 'EQ', 'NE', 'LT',
   'LE', 'GT', 'GE', 'If', 'GoTo',
   'GetArg', 'ArgNum', 'Return',
+  'Load',
 ]
 
 function fmtGBytes(v) {
@@ -139,7 +140,7 @@ export function dumpProgram(p, custom = null) {
     const op = p.opcodes[i]
     ++i
     let hasParam
-    if (op > 32) {
+    if (op > 33) {
       s += `Opcode(${op})`
       hasParam = false
       if (custom !== null && custom !== undefined) {
@@ -155,8 +156,9 @@ export function dumpProgram(p, custom = null) {
     else if (op <= 27) hasParam = false
     else if (op <= 29) hasParam = true
     else if (op <= 31) hasParam = false
-    else hasParam = true
-    if (op <= 32) s += OP_NAMES[op]
+    else if (op <= 32) hasParam = true
+    else hasParam = false
+    if (op <= 33) s += OP_NAMES[op]
     if (hasParam && i < p.opcodes.length) {
       s += `(${p.opcodes[i]})`
       ++i

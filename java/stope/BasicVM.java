@@ -150,7 +150,7 @@ public final class BasicVM {
                 BasicVM::opDiv, BasicVM::opIDiv, BasicVM::opMod, BasicVM::opAdd, BasicVM::opSub,
                 BasicVM::opEq, BasicVM::opNe, BasicVM::opLt, BasicVM::opLe, BasicVM::opGt,
                 BasicVM::opGe, BasicVM::opIf, BasicVM::opGoTo, BasicVM::opGetArg,
-                BasicVM::opArgNum, BasicVM::opReturn
+                BasicVM::opArgNum, BasicVM::opReturn, BasicVM::opLoad
             );
             for (int k = 0; k < hs.size(); k++) customOps.put(k, hs.get(k));
         }
@@ -166,6 +166,16 @@ public final class BasicVM {
             s.stack.remove(s.stack.size() - 1); s.stack.remove(s.stack.size() - 1);
         } else s.addError("no implement for value type. ");
     }
+    // OQ-14：非破坏读引用，栈 [ref] -> [ref, value]。
+    private static void opLoad(State s) {
+        if (s.stack.isEmpty()) { s.addError("stack underflow. "); return; }
+        Value ref = s.stack.get(s.stack.size() - 1);
+        if (ref.type != Value.Type.Identifier) {
+            s.addError("Load can only read a reference. "); return;
+        }
+        s.stack.add(s.variables[(int) ref.integer]);
+    }
+
     private static void opPushNull(State s) { s.stack.add(Value.NULL); }
     private static void opPushFalse(State s) { s.stack.add(Value.ofInt(0)); }
     private static void opPushTrue(State s) { s.stack.add(Value.ofInt(1)); }

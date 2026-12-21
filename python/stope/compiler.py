@@ -699,6 +699,23 @@ class Compiler(ASTVisitor):
         self.emit_op(Opcode.Assign)
         self.stack_size_mgr.dec(2)
 
+    def on_visit_compound_assign_stmt(self, s) -> None:
+        # OQ-14：左值只求值一次。ref + Load + rhs + Op + Assign。
+        if s.left_expr.node_type == NodeType.IdentExpr:
+            idx = self.ident_slot(s.left_expr.ident)
+            self.emit_op(Opcode.PushId)
+            self.emit_index(idx)
+            self.stack_size_mgr.inc()
+        else:
+            self.visit(s.left_expr)
+        self.emit_op(Opcode.Load)
+        self.stack_size_mgr.inc()
+        self.visit(s.right_expr)
+        self.emit_op(compound_assign_opcode(s.op))
+        self.stack_size_mgr.dec()
+        self.emit_op(Opcode.Assign)
+        self.stack_size_mgr.dec(2)
+
     def on_visit_break_stmt(self, s) -> None:
         # 找最内层 WhileScope。途中先撞到 defer 载荷边界 = 目标循环在载荷外：
         # 载荷在退出点才执行，break 从收尾代码里跳回主流程是灾难语义，禁。
@@ -971,6 +988,15 @@ class Compiler(ASTVisitor):
         self.pop_scope()
         for idx in bs.id_map.values():
             self.var_alloc.free_var(idx)
+
+
+def compound_assign_opcode(op: TokenType) -> Opcode:
+    """OQ-14：七个复合赋值 token → 复用的二元 opcode。"""
+    T = TokenType
+    return {T.AddAssign: Opcode.Add, T.SubAssign: Opcode.Sub,
+            T.MulAssign: Opcode.Mul, T.DivAssign: Opcode.Div,
+            T.ModAssign: Opcode.Mod, T.IDivAssign: Opcode.IDiv,
+            T.PowAssign: Opcode.Pow}[op]
 
 
 def binary_opcode(op: TokenType) -> Opcode:

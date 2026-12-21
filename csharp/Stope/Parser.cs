@@ -418,6 +418,10 @@ public sealed class Parser
         return stmt;
     }
 
+    private static bool IsCompoundAssign(TokenType t) => t is
+        TokenType.AddAssign or TokenType.SubAssign or TokenType.MulAssign or
+        TokenType.DivAssign or TokenType.ModAssign or TokenType.IDivAssign or TokenType.PowAssign;
+
     private Stmt? ParseExprOrAssignStmt(int depth)
     {
         var leftExpr = ParseExpr(Precedence.Lowest, depth);
@@ -437,6 +441,17 @@ public sealed class Parser
             if (_cur.Type != TokenType.Semi) Error(_cur.Line, "expected \";\" at end of assign statement. ");
             NextToken();
             return a;
+        }
+        if (IsCompoundAssign(_cur.Type))
+        {
+            var op = _cur.Type;
+            NextToken();
+            var ca = new CompoundAssignStmt(leftExpr.Line) { Op = op, LeftExpr = leftExpr };
+            ca.RightExpr = ParseExpr(Precedence.Lowest, depth);
+            NextToken();
+            if (_cur.Type != TokenType.Semi) Error(_cur.Line, "expected \";\" at end of compound assign statement. ");
+            NextToken();
+            return ca;
         }
         Error(_cur.Line, "expected \";\" or \"=\". ");
         // 不推进：当前 token 不是合法的语句边界，留给下一轮语句解析。

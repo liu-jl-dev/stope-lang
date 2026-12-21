@@ -374,6 +374,14 @@ pub const Parser = struct {
         };
     }
 
+    fn isCompoundAssign(t: TokenType) bool {
+        return switch (t) {
+            .AddAssign, .SubAssign, .MulAssign, .DivAssign,
+            .ModAssign, .IDivAssign, .PowAssign => true,
+            else => false,
+        };
+    }
+
     fn parseExprOrAssignStmt(self: *Parser, depth: i32) anyerror!?*Stmt {
         const left_opt = try self.parseExpr(Precedence.lowest, depth);
         if (left_opt == null) return null;
@@ -389,6 +397,16 @@ pub const Parser = struct {
             if (self.cur.typ != .Semi) try self.addError(self.cur.line, "expected \";\" at end of assign statement. ");
             try self.nextToken();
             if (right) |r| return self.newStmt(left.line, .{ .assign_stmt = .{ .left = left, .right = r } });
+            return null;
+        }
+        if (isCompoundAssign(self.cur.typ)) {
+            const op = self.cur.typ;
+            try self.nextToken();
+            const right = try self.parseExpr(Precedence.lowest, depth);
+            try self.nextToken();
+            if (self.cur.typ != .Semi) try self.addError(self.cur.line, "expected \";\" at end of compound assign statement. ");
+            try self.nextToken();
+            if (right) |r| return self.newStmt(left.line, .{ .compound_assign_stmt = .{ .op = op, .left = left, .right = r } });
             return null;
         }
         try self.addError(self.cur.line, "expected \";\" or \"=\". ");

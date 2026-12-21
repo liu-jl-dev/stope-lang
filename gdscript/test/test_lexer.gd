@@ -5,7 +5,7 @@ const TestUtil = preload("res://test/test_util.gd")
 
 # 词法分析测试。契约见 docs/zh-cn/lexer-test-plan.md。
 #
-# 期望值全部来自 C++ 侧探针 dump 的 test/data/golden_lex.txt（147 条），
+# 期望值全部来自 C++ 侧探针 dump 的 test/data/golden_lex.txt（156 条），
 # 逐个字段比对 TOKS / LEXEMES / ERRN / ERRS。
 
 const GOLDEN := 'res://test/data/golden_lex.txt'

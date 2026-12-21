@@ -16,11 +16,12 @@ opcode.Opcode = {
     Add = 20, Sub = 21, EQ = 22, NE = 23, LT = 24,
     LE = 25, GT = 26, GE = 27, If = 28, GoTo = 29,
     GetArg = 30, ArgNum = 31, Return = 32,
+    Load = 33, -- OQ-14
 }
 local Opcode = opcode.Opcode
 
---- 第一个可用的自定义指令编号（= Return + 1）。
-opcode.kFirstCustomOpcode = Opcode.Return + 1
+--- 第一个可用的自定义指令编号（= Load + 1，OQ-14 后移）。
+opcode.kFirstCustomOpcode = Opcode.Load + 1
 
 -- 反汇编用：下标与内置名一一对应，顺序必须跟 Opcode 一致。
 opcode.BUILTIN_NAMES = {
@@ -30,7 +31,7 @@ opcode.BUILTIN_NAMES = {
     "Pow", "Mul", "Div", "IDiv", "Mod",
     "Add", "Sub", "EQ", "NE", "LT",
     "LE", "GT", "GE", "If", "GoTo",
-    "GetArg", "ArgNum", "Return",
+    "GetArg", "ArgNum", "Return", "Load",
 }
 opcode.BUILTIN_COUNT = #opcode.BUILTIN_NAMES
 

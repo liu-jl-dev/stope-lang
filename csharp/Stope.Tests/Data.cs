@@ -187,7 +187,7 @@ public static class Data
             int op = p.Opcodes[i];
             ++i;
             bool hasParam;
-            if (op > (int)Opcode.Return)
+            if (op > (int)Opcode.Load)
             {
                 sb.Append("Opcode(").Append(op).Append(')');
                 hasParam = false;
@@ -208,8 +208,10 @@ public static class Data
             else if (op <= (int)Opcode.GE) hasParam = false;
             else if (op <= (int)Opcode.GoTo) hasParam = true;
             else if (op <= (int)Opcode.ArgNum) hasParam = false;
-            else hasParam = true;
-            if (op <= (int)Opcode.Return) sb.Append(Debug.BuiltinNames[op]);
+            else if (op <= (int)Opcode.Return) hasParam = true;
+            else if (op <= (int)Opcode.Load) hasParam = false;
+            else hasParam = false; // 不可达：op 已在首个分支处理
+            if (op <= (int)Opcode.Load) sb.Append(Debug.BuiltinNames[op]);
             if (hasParam && i < p.Opcodes.Count)
             {
                 sb.Append('(').Append(p.Opcodes[i]).Append(')');

@@ -1,4 +1,4 @@
-"""词法：全部由 ``golden_lex.txt``（147 条，C++ 探针 dump）驱动。
+"""词法：全部由 ``golden_lex.txt``（156 条，C++ 探针 dump）驱动。
 
 每条用例断言四件事：``TOKS`` / ``LEXEMES`` / ``ERRN`` / ``ERRS``。合计 588 条。
 

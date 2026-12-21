@@ -11,7 +11,7 @@
 | --- | --- | --- |
 | 1 | `python/`（`stope/` + `tests/` + `demo/`） | **主参考**：纯标准库、无语言特技，模块划分照抄它 |
 | 2 | `cpp/src/` | 语义权威：折叠规则（`expr_optim`）、STML 四态、BasicVM 指令语义拿不准时看它 |
-| 3 | `gdscript/test/data/` | golden 数据真源（**只读、绝不复制**）：`golden_lex` 155 / `golden` 229 / `golden_binarr` 86 / `golden_stml` 126 / `golden_disasm` 12 条（以文件实际行数为准，会随功能增长） |
+| 3 | `gdscript/test/data/` | golden 数据真源（**只读、绝不复制**）：`golden_lex` 164 / `golden` 239 / `golden_binarr` 86 / `golden_stml` 126 / `golden_disasm` 12 条（以文件实际行数为准，会随功能增长） |
 | 4 | `python/tests/golden.py`、`gdscript/test/test_util.gd` | 转义规则的权威实现，照抄逻辑 |
 | 5 | `nodejs/` | 看整数回绕（BigInt）与 `dumpProgram` 口径 |
 

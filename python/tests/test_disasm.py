@@ -64,7 +64,7 @@ def run(rep) -> None:
     # OpcodeHasArg 的分档：PushInt..At 与 If/GoTo/Return 带操作数
     want_arg = set(range(int(Opcode.PushInt), int(Opcode.At) + 1)) | {
         int(Opcode.If), int(Opcode.GoTo), int(Opcode.Return)}
-    bad = [op for op in range(33) if opcode_has_arg(op) != (op in want_arg)]
+    bad = [op for op in range(int(Opcode.Load) + 1) if opcode_has_arg(op) != (op in want_arg)]
     rep.check_true("DISP-ARG", "opcode_has_arg 的分档：" + str(bad), not bad)
 
     # 只有变长自定义指令才带操作数

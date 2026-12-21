@@ -42,6 +42,7 @@ VISIT_MAP = {
     NodeType.AtExpr: "on_visit_at_expr",
     NodeType.CustomOpcodeExpr: "on_visit_custom_opcode_expr",
     NodeType.MemberExpr: "on_visit_member_expr",
+    NodeType.CompoundAssignStmt: "on_visit_compound_assign_stmt",
 }
 
 
@@ -105,6 +106,10 @@ class ASTVisitor:
     def on_visit_while_stmt(self, s) -> None:
         self.visit(s.cond)  # 条件可省（while { }），visit(None) 自己会返回
         self.visit(s.prog)
+
+    def on_visit_compound_assign_stmt(self, s) -> None:
+        self.visit(s.left_expr)
+        self.visit(s.right_expr)
 
     def on_visit_assign_stmt(self, s) -> None:
         self.visit(s.left_expr)

@@ -135,8 +135,8 @@ emitOp(Opcode::PushValue);  // onVisitIdentExpr：读变量，压它的值
 ## 5. 指令语义（34 条 + 自定义）
 
 > OQ-14 新增 `Load`（编号 33）：非破坏地读一个引用，`[ref] → [ref, value]`，
-> 供复合赋值实现左值一次求值。**目前仅 C++ 实现**，其余九份待落地；
-> 自定义指令起点相应从 33 后移到 34（`kFirstCustomOpcode = Opcode::Load + 1`）。
+> 供复合赋值实现左值一次求值。十份实现均已落地；自定义指令起点相应从 33 后移到
+> 34（`kFirstCustomOpcode = Opcode::Load + 1`）。
 
 编号由标准钉死（见 [compiler-test-plan.md](compiler-test-plan.md) §2.1）。
 下表写的是**执行器需要实现的语义**；栈效果用 `[…] → […]` 表示，右边是栈顶。
@@ -154,7 +154,7 @@ emitOp(Opcode::PushValue);  // onVisitIdentExpr：读变量，压它的值
 | `PushString` | `stringConsts` 下标 | `[] → [v]` | 压字符串常量（UTF-16） |
 | `PushBinArr` | `binArrConsts` 下标 | `[] → [v]` | 压二进制数组常量 |
 | `Assign` | — | `[ref, v] → []` | 把 `v` 存入 `ref` 指向的槽位，**弹两个** |
-| `Load` | — | `[ref] → [ref, value]` | 非破坏地读引用（OQ-14）：Identifier 读槽、Handle 调 `HandleDeref`；ref 原样保留。仅 C++ 实现 |
+| `Load` | — | `[ref] → [ref, value]` | 非破坏地读引用（OQ-14）：Identifier 读槽、Handle 调 `HandleDeref`；ref 原样保留。Zig / Java 的参考 VM 无 Handle 开口，仅支持 Identifier |
 
 Stope 的赋值语句允许等号左侧是表达式，而不仅仅是标识符。因此可以在等号左侧放置通过 VM 实现的变量索引，例如数组中变量的索引。
 ```

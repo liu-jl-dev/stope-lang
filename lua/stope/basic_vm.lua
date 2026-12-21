@@ -328,6 +328,22 @@ local function op_assign(s)
     s:pop_n(2)
 end
 
+-- OQ-14：非破坏读引用，栈 [ref] -> [ref, value]。
+local function op_load(s)
+    if #s.stack == 0 then s:error("stack underflow. "); return end
+    local ref = s.stack[#s.stack]
+    local value
+    if is_identifier(ref) then
+        value = s.variables[ref.index]
+    elseif basic_vm.is_handle(ref) then
+        value = s.api:handle_deref(s, ref)
+        if s:has_error() then return end
+    else
+        s:error("Load can only read a reference. "); return
+    end
+    s.stack[#s.stack + 1] = value
+end
+
 local function op_push_null(s) s.stack[#s.stack + 1] = NULL end
 
 local function op_push_false(s) s.stack[#s.stack + 1] = 0 end
@@ -710,7 +726,7 @@ function basic_vm.Api.new()
         op_pow, op_mul, op_div, op_idiv, op_mod,
         op_add, op_sub, op_eq, op_ne, op_lt,
         op_le, op_gt, op_ge, op_if, op_goto,
-        op_get_arg, op_arg_num, op_return,
+        op_get_arg, op_arg_num, op_return, op_load,
     }
     return self
 end
@@ -731,6 +747,9 @@ end
 -- 上面的指令负责，覆写者只管算值、出错时 s:error(...)。
 
 --- Handle 的 At：读经宿主。默认报错。
+--- OQ-14：Handle 作右值时的读值，默认原样返回。
+function Api:handle_deref(_s, handle) return handle end
+
 function Api:handle_at(_s, _handle, _key)
     _s:error("no implement for container type. ")
     return NULL

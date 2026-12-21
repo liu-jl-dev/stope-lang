@@ -784,6 +784,24 @@ impl Compiler {
                 self.emit_op(out, Opcode::Assign);
                 self.stack_size_mgr.dec(2);
             }
+            Stmt::CompoundAssign { left, right, op, .. } => {
+                // OQ-14：左值只求值一次。ref + Load + rhs + Op + Assign。
+                if let Expr::Ident(_, name) = left.as_ref() {
+                    let idx = self.ident_slot(out, name);
+                    self.emit_op(out, Opcode::PushId);
+                    self.emit_index(out, idx);
+                    self.stack_size_mgr.inc(1);
+                } else {
+                    self.visit_expr(left, out);
+                }
+                self.emit_op(out, Opcode::Load);
+                self.stack_size_mgr.inc(1);
+                self.visit_expr(right, out);
+                self.emit_op(out, compound_assign_opcode(*op));
+                self.stack_size_mgr.dec(1);
+                self.emit_op(out, Opcode::Assign);
+                self.stack_size_mgr.dec(2);
+            }
             Stmt::Break(line) => {
                 // 找最内层 WhileScope。途中先撞到 defer 载荷边界 = 目标循环在
                 // 载荷外：载荷在退出点才执行，break 从收尾代码里跳回主流程是
@@ -1159,6 +1177,15 @@ impl Compiler {
 }
 
 /// 二元运算符 → 指令。注意二元 `-` 是 `Sub` 而不是 `Minus`。
+fn compound_assign_opcode(op: TokenType) -> Opcode {
+    match op {
+        TokenType::AddAssign => Opcode::Add, TokenType::SubAssign => Opcode::Sub,
+        TokenType::MulAssign => Opcode::Mul, TokenType::DivAssign => Opcode::Div,
+        TokenType::ModAssign => Opcode::Mod, TokenType::IDivAssign => Opcode::IDiv,
+        TokenType::PowAssign => Opcode::Pow, _ => Opcode::Pop,
+    }
+}
+
 fn binary_opcode(op: TokenType) -> Opcode {
     match op {
         TokenType::EQ => Opcode::EQ,

@@ -52,10 +52,11 @@ class Opcode(IntEnum):
     GetArg = 30
     ArgNum = 31
     Return = 32
+    Load = 33  # OQ-14：非破坏读引用 [ref] -> [ref, value]
 
 
-#: 第一个可用的自定义指令编号（= Return + 1）
-kFirstCustomOpcode = int(Opcode.Return) + 1
+#: 第一个可用的自定义指令编号（= Load + 1，OQ-14 后移）
+kFirstCustomOpcode = int(Opcode.Load) + 1
 
 
 class CustomOpcode:

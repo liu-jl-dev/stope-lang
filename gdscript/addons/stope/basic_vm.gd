@@ -143,6 +143,7 @@ class Api:
 		self._add, self._sub, self._eq, self._ne, self._lt,
 		self._le, self._gt, self._ge, self._if, self._goto,
 		self._get_arg, self._arg_num, self._return,
+		self._get_arg, self._arg_num, self._return, self._load,
 	]
 
 	# ---------------- Handle（宿主引用）的三个开口 ----------------
@@ -150,6 +151,10 @@ class Api:
 	# Api 覆写后，At / Assign / Call 遇到 Handle 才会走进宿主的实现。
 	# 栈纪律（弹参、压返回值）由上面的 _at / _assign / _call 负责——覆写者只
 	# 管算值、出错时 s.error(...)，不必动栈。
+	# OQ-14：Handle 作右值时的读值，默认原样返回。
+	func handle_deref(_s:State, handle:Handle) -> Variant:
+		return handle
+
 	func handle_at(_s:State, _handle:Handle, _key) -> Variant:
 		_s._error('no implement for container type. ')
 		return null
@@ -224,6 +229,20 @@ class Api:
 			s._error('no implement for value type. '); return
 		s.variables[id.index] = s.stack[-1]
 		s.stack.resize(s.stack.size() - 2)
+
+	# OQ-14：非破坏读引用，栈 [ref] -> [ref, value]。
+	func _load(s:State):
+		if s.stack.is_empty(): s._error("stack underflow. "); return
+		var ref = s.stack[-1]
+		var value:Variant
+		if ref is Identifier:
+			value = s.variables[ref.index]
+		elif ref is Handle:
+			value = s.api.handle_deref(s, ref)
+			if not s.errors.is_empty(): return
+		else:
+			s._error("Load can only read a reference. "); return
+		s.stack.push_back(value)
 
 	func _push_null(s:State): s.stack.push_back(null)
 

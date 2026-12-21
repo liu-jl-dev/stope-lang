@@ -330,33 +330,47 @@ class Parser:
 			next_token()
 		return stmt
 
+	func _is_compound_assign(t:int) -> bool:
+		return t in [TokenType.AddAssign, TokenType.SubAssign, TokenType.MulAssign,
+			TokenType.DivAssign, TokenType.ModAssign, TokenType.IDivAssign, TokenType.PowAssign]
+
 	func parse_expr_or_assign_stmt(depth:int) -> Ast.Stmt:
-		var left_expr := parse_expr(Ast.Precedence.Lowest, depth)
-		if left_expr == null: return null	# 超限中止：下面要读 left_expr.line
-		next_token()	# 到达 = 或 ;
+		var left_expr = parse_expr(Ast.Precedence.Lowest, depth)
+		if left_expr == null:
+			return null
+		next_token()
 		if cur_token.type == TokenType.Semi:
-			next_token()	# 跳过 ;
+			next_token()
 			var s := Ast.ExprStmt.new(left_expr.line)
 			s.expr = left_expr
 			return s
 		elif cur_token.type == TokenType.Assign:
-			next_token()	# 跳过 =
+			next_token()
 			var a := Ast.AssignStmt.new(left_expr.line)
 			a.left_expr = left_expr
 			a.right_expr = parse_expr(Ast.Precedence.Lowest, depth)
-			next_token()	# 到达 ;
+			next_token()
 			if cur_token.type != TokenType.Semi:
 				error(cur_token.line, 'expected ";" at end of assign statement. ')
 			next_token()
 			return a
-		else:
-			error(cur_token.line, 'expected ";" or "=". ')
-			# 不推进：当前 token 不是合法的语句边界，留给下一轮语句解析。
-			# 否则会吞掉后续语句（PD-4d：f(1, 2 x; y; 里的 x; 被吞）。
-			var s2 := Ast.ExprStmt.new(left_expr.line)
-			s2.expr = left_expr
-			return s2
-
+		if _is_compound_assign(cur_token.type):
+			var op:int = cur_token.type
+			next_token()
+			var ca := Ast.CompoundAssignStmt.new(left_expr.line)
+			ca.op = op
+			ca.left_expr = left_expr
+			ca.right_expr = parse_expr(Ast.Precedence.Lowest, depth)
+			next_token()
+			if cur_token.type != TokenType.Semi:
+				error(cur_token.line, 'expected ";" at end of compound assign statement. ')
+			next_token()
+			return ca
+		error(cur_token.line, 'expected ";" or "=". ')
+		# 不推进：当前 token 不是合法的语句边界，留给下一轮语句解析。
+		var s2 := Ast.ExprStmt.new(left_expr.line)
+		s2.expr = left_expr
+		return s2
 	# ================================ 表达式主循环 ================================
 	func parse_expr(precedence:int, depth:int) -> Ast.Expr:
 		# 深度检查只在这里和 parse_prog 做 —— 只有这两处会递归。

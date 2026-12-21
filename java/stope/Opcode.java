@@ -12,12 +12,12 @@ public final class Opcode {
         Minus = 13, Not = 14, Pow = 15, Mul = 16, Div = 17, IDiv = 18,
         Mod = 19, Add = 20, Sub = 21, EQ = 22, NE = 23, LT = 24, LE = 25,
         GT = 26, GE = 27, If = 28, GoTo = 29, GetArg = 30, ArgNum = 31,
-        Return = 32;
-    public static final int kFirstCustomOpcode = Return + 1;
+        Return = 32, Load = 33; // OQ-14
+    public static final int kFirstCustomOpcode = Load + 1;
 
     /** 带操作数的内置指令。自定义指令由登记表决定。 */
     public static boolean hasArg(int op) {
-        if (op > Return) return false;
+        if (op > Load) return false;
         return switch (op) {
             case PushInt, PushFloat, PushString, PushBinArr, PushValue, PushId,
                  Call, At, If, GoTo, Return -> true;

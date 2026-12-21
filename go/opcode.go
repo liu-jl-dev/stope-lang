@@ -42,13 +42,14 @@ const (
 	OpGetArg
 	OpArgNum
 	OpReturn
+	OpLoad // OQ-14
 
-	// KOpCount 内置指令总数（33）。
+	// KOpCount 内置指令总数（34）。
 	KOpCount
 )
 
 // KFirstCustomOpcode 第一个可用的自定义指令编号（= Return + 1）。
-const KFirstCustomOpcode = int(OpReturn) + 1
+const KFirstCustomOpcode = int(OpLoad) + 1
 
 // OpcodeName 下标即编号，与枚举逐项对应（反汇编用）。
 var OpcodeName = []string{
@@ -58,7 +59,7 @@ var OpcodeName = []string{
 	"Pow", "Mul", "Div", "IDiv", "Mod",
 	"Add", "Sub", "EQ", "NE", "LT",
 	"LE", "GT", "GE", "If", "GoTo",
-	"GetArg", "ArgNum", "Return",
+	"GetArg", "ArgNum", "Return", "Load",
 }
 
 // CustomOpcode 一条自定义指令的登记项。

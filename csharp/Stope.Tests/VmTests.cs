@@ -231,6 +231,16 @@ public static class VmTests
             }
         }
 
+        // ==================== OQ-14 复合赋值 ====================
+        Returns(rep, "V-42", "a = 10; a += 5; return a;", "[15]");
+        Returns(rep, "V-42", "a = 10; a -= 3; return a;", "[7]");
+        Returns(rep, "V-42", "a = 10; a *= 3; return a;", "[30]");
+        Returns(rep, "V-42", "a = 10; a /= 4; return a;", "[2.5]");
+        Returns(rep, "V-42", "a = 10; a %= 3; return a;", "[1]");
+        Returns(rep, "V-42", "a = 10; a /i= 3; return a;", "[3]");
+        Returns(rep, "V-42", "a = 2; a ^= 3; return a;", "[8]");
+        Errs(rep, "V-42", "let s = 'ab'; s[0] = 1;", "no implement for value type. ");
+
         // ==================== Run 与 Step 等价 ====================
         RunStepEquivalence(rep);
     }

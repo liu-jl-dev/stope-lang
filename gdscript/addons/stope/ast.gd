@@ -26,7 +26,8 @@ enum NodeType {
 	BreakStmt, ContinueStmt, DeferStmt,
 	NullExpr, BoolExpr, IntExpr, FloatExpr, BinArrExpr, StringExpr, IdentExpr,
 	ArgcExpr, ArgsExpr, UnaryOpExpr, BinaryOpExpr, CallExpr, AtExpr, CustomOpcodeExpr,
-	MemberExpr
+	MemberExpr,
+	CompoundAssignStmt # OQ-14
 }
 
 # 9 级优先级；与 cpp/stope/common.hpp 的 OpPrecedence 一致
@@ -420,6 +421,14 @@ class CustomOpcodeExpr extends Expr:
 # member_expr : expr "." ident
 # 中性节点：只记语法事实（谁的哪个成员），降级时机留给 Compiler。
 # 两种产物 container/key 顺序相反，故不复用 AtExpr——见 OQ-11。
+class CompoundAssignStmt extends Stmt:
+	var op:int = TokenType.AddAssign
+	var left_expr:Expr = null
+	var right_expr:Expr = null
+	func _init(p_line:int = -1) -> void:
+		super(p_line)
+		node_type = NodeType.CompoundAssignStmt
+
 class MemberExpr extends Expr:
 	var container:Expr = null
 	var name:String = ''
@@ -485,6 +494,8 @@ static func shape_stmt(s) -> String:
 		return "While(" + shape_expr(s.cond) + "){" + shape_prog(s.prog) + "}"
 	elif t == NodeType.AssignStmt:
 		return "Assign(" + shape_expr(s.left_expr) + ", " + shape_expr(s.right_expr) + ")"
+	elif t == NodeType.CompoundAssignStmt:
+		return "CompAssign(" + Lexer.Token.type_name(s.op) + ", " + shape_expr(s.left_expr) + ", " + shape_expr(s.right_expr) + ")"
 	elif t == NodeType.BreakStmt:
 		return "Break"
 	elif t == NodeType.ContinueStmt:

@@ -115,7 +115,7 @@ function disasm_mod.disasm(prog, config)
                 has_arg = it[2].is_var_arg
             else
                 -- 编号不认识就只能印数字。绝不能猜「有没有操作数」
-                if raw > Opcode.Return then
+                if raw > Opcode.Load then
                     name = "Custom" .. raw
                 else
                     name = "Op#" .. raw
@@ -201,7 +201,7 @@ function disasm_mod.disasm(prog, config)
     ss = ss .. "required stack size: " .. tostring(prog.required_stack_size) .. "\n"
 
     for _, raw in ipairs(unknown) do
-        if raw > Opcode.Return then
+        if raw > Opcode.Load then
             warnings[#warnings + 1] = string.format(
                 "opcode #%d is not a builtin; pass the CustomOpcodeConfig to Disasm() to decode it.",
                 raw)

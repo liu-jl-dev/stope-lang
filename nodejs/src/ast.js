@@ -40,6 +40,7 @@ NodeType[NodeType['CallExpr'] = 26] = 'CallExpr'
 NodeType[NodeType['AtExpr'] = 27] = 'AtExpr'
 NodeType[NodeType['CustomOpcodeExpr'] = 28] = 'CustomOpcodeExpr'
 NodeType[NodeType['MemberExpr'] = 29] = 'MemberExpr'
+NodeType[NodeType['CompoundAssignStmt'] = 30] = 'CompoundAssignStmt'
 Object.freeze(NodeType)
 
 // 10 档优先级，与 cpp/include/stope/common.hpp 的 OpPrecedence 同序同值
@@ -581,6 +582,16 @@ export class CustomOpcodeExpr extends Expr {
 // member_expr : expr "." ident
 // 中性节点：只记语法事实（谁的哪个成员），降级时机留给 Compiler。
 // 两种产物 container/key 顺序相反，故不复用 AtExpr——见 OQ-11。
+export class CompoundAssignStmt extends Stmt {
+  constructor(line = -1) {
+    super(line)
+    this.nodeType = NodeType.CompoundAssignStmt
+    this.op = TokenType.AddAssign
+    this.leftExpr = null
+    this.rightExpr = null
+  }
+}
+
 export class MemberExpr extends Expr {
   constructor(line = -1) {
     super(line)
@@ -633,6 +644,8 @@ export function shapeStmt(s) {
       return `While(${shapeExpr(s.cond)}){${shapeProg(s.prog)}}`
     case NodeType.AssignStmt:
       return `Assign(${shapeExpr(s.leftExpr)}, ${shapeExpr(s.rightExpr)})`
+    case NodeType.CompoundAssignStmt:
+      return `CompAssign(${TOK_NAMES[s.op]}, ${shapeExpr(s.leftExpr)}, ${shapeExpr(s.rightExpr)})`
     case NodeType.BreakStmt:
       return 'Break'
     case NodeType.ContinueStmt:

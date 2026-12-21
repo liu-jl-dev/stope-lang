@@ -294,3 +294,27 @@ describe('VM：State 的装配与自检', () => {
     assert.deepEqual(ret, [1n])
   })
 })
+
+// OQ-14 复合赋值：七个运算符端到端，左值一次求值。
+describe('VM：复合赋值（OQ-14）', () => {
+  const cases = [
+    ['a = 10; a += 5; return a;', 15n],
+    ['a = 10; a -= 3; return a;', 7n],
+    ['a = 10; a *= 3; return a;', 30n],
+    ['a = 10; a /= 4; return a;', 2.5],
+    ['a = 10; a %= 3; return a;', 1n],
+    ['a = 10; a /i= 3; return a;', 3n],
+    ['a = 2; a ^= 3; return a;', 8n],
+  ]
+  for (const [src, want] of cases) {
+    test(src, () => {
+      const { ret, errors } = run(src)
+      assert.deepEqual(errors, [])
+      assert.deepEqual(ret, [want])
+    })
+  }
+  test('原生 BinArr 元素做左值：运行期报错', () => {
+    const { errors } = run("let s = 'ab'; s[0] = 1;")
+    assert.ok(errors.some(e => e.includes('no implement for value type')))
+  })
+})

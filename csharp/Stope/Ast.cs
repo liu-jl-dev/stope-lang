@@ -40,6 +40,7 @@ public enum AstNodeType
     AtExpr = 27,
     CustomOpcodeExpr = 28,
     MemberExpr = 29,
+    CompoundAssignStmt = 30, // OQ-14
 }
 
 /// <summary>10 档优先级，与 <c>cpp/include/stope/common.hpp</c> 的 <c>OpPrecedence</c> 同序同值。</summary>
@@ -446,6 +447,15 @@ public sealed class CustomOpcodeExpr : Expr
 /// 中性节点：只记语法事实（谁的哪个成员），降级时机留给 Compiler。
 /// 两种产物 container/key 顺序相反，故不复用 AtExpr——见 OQ-11。
 /// </summary>
+/// <summary>OQ-14：复合赋值中性节点。</summary>
+public sealed class CompoundAssignStmt : Stmt
+{
+    public TokenType Op = TokenType.AddAssign;
+    public Expr? LeftExpr;
+    public Expr? RightExpr;
+    public CompoundAssignStmt(int line = -1) : base(AstNodeType.CompoundAssignStmt, line) { }
+}
+
 public sealed class MemberExpr : Expr
 {
     public Expr? Container;

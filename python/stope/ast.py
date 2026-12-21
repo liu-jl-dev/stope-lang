@@ -52,6 +52,7 @@ class NodeType(IntEnum):
     AtExpr = 27
     CustomOpcodeExpr = 28
     MemberExpr = 29
+    CompoundAssignStmt = 30  # OQ-14
 
 
 class Precedence:
@@ -336,6 +337,18 @@ class AssignStmt(Stmt):
     def __init__(self, line: int = -1):
         super().__init__(line)
         self.node_type = NodeType.AssignStmt
+        self.left_expr = None
+        self.right_expr = None
+
+
+class CompoundAssignStmt(Stmt):
+    """OQ-14：复合赋值中性节点，op 取七个复合赋值 TokenType。"""
+    __slots__ = ("op", "left_expr", "right_expr")
+
+    def __init__(self, line: int = -1):
+        super().__init__(line)
+        self.node_type = NodeType.CompoundAssignStmt
+        self.op = TokenType.AddAssign
         self.left_expr = None
         self.right_expr = None
 
@@ -640,6 +653,8 @@ def shape_stmt(s) -> str:
         return "While(%s){%s}" % (shape_expr(s.cond), shape_prog(s.prog))
     if t == NodeType.AssignStmt:
         return "Assign(%s, %s)" % (shape_expr(s.left_expr), shape_expr(s.right_expr))
+    if t == NodeType.CompoundAssignStmt:
+        return "CompAssign(%s, %s, %s)" % (type_name(s.op), shape_expr(s.left_expr), shape_expr(s.right_expr))
     if t == NodeType.BreakStmt:
         return "Break"
     if t == NodeType.ContinueStmt:

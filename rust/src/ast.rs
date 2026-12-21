@@ -154,6 +154,8 @@ pub enum Stmt {
     },
     While { line: i32, cond: Option<Box<Expr>>, prog: Prog },
     Assign { line: i32, left: Box<Expr>, right: Box<Expr> },
+    /// OQ-14：复合赋值中性节点。
+    CompoundAssign { line: i32, op: TokenType, left: Box<Expr>, right: Box<Expr> },
     Break(i32),
     Continue(i32),
     /// `defer <语句|块>`：载荷缺语句（`defer;` / `defer }` / `defer Eof`）时为
@@ -172,6 +174,7 @@ impl Stmt {
             Stmt::If { line, .. } => *line,
             Stmt::While { line, .. } => *line,
             Stmt::Assign { line, .. } => *line,
+            Stmt::CompoundAssign { line, .. } => *line,
             Stmt::Break(l) => *l,
             Stmt::Continue(l) => *l,
             Stmt::Defer { line, .. } => *line,
@@ -232,6 +235,12 @@ pub fn shape_stmt(s: &Stmt) -> String {
         Stmt::Assign { left, right, .. } => {
             format!("Assign({}, {})", shape_expr(left), shape_expr(right))
         }
+        Stmt::CompoundAssign { op, left, right, .. } => format!(
+            "CompAssign({}, {}, {})",
+            type_name(*op),
+            shape_expr(left),
+            shape_expr(right)
+        ),
         Stmt::Break(_) => "Break".to_string(),
         Stmt::Continue(_) => "Continue".to_string(),
         Stmt::Defer { stmt, .. } => {

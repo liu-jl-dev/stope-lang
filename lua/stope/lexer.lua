@@ -24,6 +24,14 @@ local KEYWORDS = {
     export = T.Export,
 }
 
+local THREE_CHAR_OPS = {
+    ["/i="] = T.IDivAssign,
+}
+local COMPOUND_OPS = {
+    ["+="] = T.AddAssign, ["-="] = T.SubAssign, ["*="] = T.MulAssign,
+    ["/="] = T.DivAssign, ["%="] = T.ModAssign, ["^="] = T.PowAssign,
+}
+
 local TWO_CHAR_OPS = {
     ["=="] = T.EQ, ["!="] = T.NE, ["<="] = T.LE, [">="] = T.GE,
     ["&&"] = T.And, ["||"] = T.Or,
@@ -483,6 +491,20 @@ end
 
 --- 先按两字符查表（== != <= >= && ||），再按单字符查表。
 function Lexer:scan_punct(tk, c)
+    local three = THREE_CHAR_OPS[sub(self.input, 1, 3)]
+    if three ~= nil then
+        tk.type = three
+        tk.lexeme = sub(self.input, 1, 3)
+        self.input = sub(self.input, 4)
+        return
+    end
+    local comp = COMPOUND_OPS[sub(self.input, 1, 2)]
+    if comp ~= nil then
+        tk.type = comp
+        tk.lexeme = sub(self.input, 1, 2)
+        self.input = sub(self.input, 3)
+        return
+    end
     local two = TWO_CHAR_OPS[sub(self.input, 1, 2)]
     if two ~= nil then
         tk.type = two

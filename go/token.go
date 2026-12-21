@@ -57,6 +57,13 @@ const (
 	TExport
 	TCustom
 	TDot
+	TAddAssign
+	TSubAssign
+	TMulAssign
+	TDivAssign
+	TModAssign
+	TIDivAssign
+	TPowAssign
 )
 
 // tokenTypeNames 下标即编号；对外打印一律走 TypeName（True/False 去掉关键字冲突）。
@@ -67,6 +74,8 @@ var tokenTypeNames = []string{
 	"EQ", "NE", "LT", "LE", "GT", "GE", "Not", "And", "Or", "If", "Elif",
 	"Else", "Let", "Return", "While", "Break", "Continue", "Defer", "Null",
 	"False", "True", "Args", "Argc", "Export", "Custom", "Dot",
+	"AddAssign", "SubAssign", "MulAssign", "DivAssign",
+	"ModAssign", "IDivAssign", "PowAssign",
 }
 
 // TypeName 枚举 → golden 里用的名字。

@@ -29,6 +29,12 @@ _NT = A.NodeType
 kDefaultMaxDepth = 256
 
 
+_COMPOUND_ASSIGN_TOKENS = frozenset({
+    TokenType.AddAssign, TokenType.SubAssign, TokenType.MulAssign,
+    TokenType.DivAssign, TokenType.ModAssign, TokenType.IDivAssign, TokenType.PowAssign,
+})
+
+
 class Parser:
     """``Parser(lexer, custom=None)`` → :meth:`parse_program` 填充一个 :class:`ast.Prog`。"""
 
@@ -360,6 +366,19 @@ class Parser:
                 self.error(self.cur_token.line, 'expected ";" at end of assign statement. ')
             self.next_token()
             return a
+        if self.cur_token.type in _COMPOUND_ASSIGN_TOKENS:
+            op = self.cur_token.type
+            self.next_token()
+            a = A.CompoundAssignStmt(left_expr.line)
+            a.op = op
+            a.left_expr = left_expr
+            a.right_expr = self.parse_expr(A.Precedence.Lowest, depth)
+            self.next_token()
+            if self.cur_token.type != TokenType.Semi:
+                self.error(self.cur_token.line, 'expected ";" at end of compound assign statement. ')
+            self.next_token()
+            return a
+
         self.error(self.cur_token.line, 'expected ";" or "=". ')
         # 不推进：当前 token 不是合法的语句边界，留给下一轮语句解析。
         # 否则会吞掉后续语句（f(1, 2 x; y; 里的 x; 被吞）。

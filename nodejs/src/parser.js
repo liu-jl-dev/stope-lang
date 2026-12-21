@@ -15,6 +15,10 @@ import { BinaryArrayParser } from './binarr_parser.js'
 import * as A from './ast.js'
 import { optimize } from './expr_optim.js'
 import { Result } from './common.js'
+const COMPOUND_ASSIGN_TOKENS = new Set([
+  TokenType.AddAssign, TokenType.SubAssign, TokenType.MulAssign,
+  TokenType.DivAssign, TokenType.ModAssign, TokenType.IDivAssign, TokenType.PowAssign,
+])
 
 const NT = A.NodeType
 
@@ -348,6 +352,7 @@ class Parser {
     return stmt
   }
 
+
   parseExprOrAssignStmt(depth) {
     const leftExpr = this.parseExpr(A.Precedence.Lowest, depth)
     if (leftExpr === null) return null // 超限中止：下面要读 leftExpr.line
@@ -365,6 +370,20 @@ class Parser {
       this.nextToken() // 到达 ;
       if (this.curToken.type !== TokenType.Semi) {
         this.error(this.curToken.line, 'expected ";" at end of assign statement. ')
+      }
+      this.nextToken()
+      return a
+    }
+    if (COMPOUND_ASSIGN_TOKENS.has(this.curToken.type)) {
+      const op = this.curToken.type
+      this.nextToken()
+      const a = new A.CompoundAssignStmt(leftExpr.line)
+      a.op = op
+      a.leftExpr = leftExpr
+      a.rightExpr = this.parseExpr(A.Precedence.Lowest, depth)
+      this.nextToken()
+      if (this.curToken.type !== TokenType.Semi) {
+        this.error(this.curToken.line, 'expected ";" at end of compound assign statement. ')
       }
       this.nextToken()
       return a

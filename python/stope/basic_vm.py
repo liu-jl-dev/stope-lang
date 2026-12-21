@@ -322,6 +322,24 @@ def _op_assign(s: State) -> None:
     s.pop_n(2)
 
 
+def _op_load(s: State) -> None:
+    """OQ-14：非破坏读引用，栈 [ref] -> [ref, value]。"""
+    if not s.stack:
+        s.error("stack underflow. ")
+        return
+    ref = s.stack[-1]
+    if isinstance(ref, Identifier):
+        value = s.variables[ref.index]
+    elif isinstance(ref, Handle):
+        value = s.api.handle_deref(s, ref)
+        if s.errors:
+            return
+    else:
+        s.error("Load can only read a reference. ")
+        return
+    s.stack.append(value)
+
+
 def _op_push_null(s: State) -> None:
     s.stack.append(None)
 
@@ -668,7 +686,7 @@ class Api:
             _op_pow, _op_mul, _op_div, _op_idiv, _op_mod,
             _op_add, _op_sub, _op_eq, _op_ne, _op_lt,
             _op_le, _op_gt, _op_ge, _op_if, _op_goto,
-            _op_get_arg, _op_arg_num, _op_return,
+            _op_get_arg, _op_arg_num, _op_return, _op_load,
         ]
 
     def set_opcode(self, opcode: int, fn) -> None:
@@ -677,12 +695,16 @@ class Api:
             self.op_map.append(_op_unimplemented)
         self.op_map[opcode] = fn
 
-    # ---------------- Handle（宿主引用）的三个开口 ----------------
+    # ---------------- Handle（宿主引用）的四个开口 ----------------
     # 默认实现一律报错（与 C++ API 的同名虚函数语义一致）。宿主继承 Api 覆写后，
     # At / Assign / Call 遇到 Handle 才会走进宿主的实现。注意 op_map 里的指令是
     # 模块级函数，Handle 分支经 **s.api**（State 挂着的 Api 实例）转发——覆写
     # 自然生效。栈纪律（弹参、压返回值）由上面的指令负责，覆写者只管算值、
     # 出错时 s.error(...)。
+
+    def handle_deref(self, s: "State", handle: "Handle"):
+        """OQ-14：Handle 作右值时的读值。默认原样返回（与 C++ 一致）。"""
+        return handle
 
     def handle_at(self, s: "State", handle: "Handle", key):
         s.error("no implement for container type. ")

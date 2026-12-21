@@ -1,8 +1,12 @@
 # 复合赋值：`+=` 等七个运算符与 `Load` 指令
 
 > 跨实现契约。方案已定夺（2026-12-20，用户拍板**用 `Load`**，不用 `a = a op (...)` 的
-> 纯展开）。**落地状态：C++ 已实现（2026-12-21），其余九份待落地**（前置是补齐
-> `HandleDeref`）。设计取舍与候选记在 [`open-questions.md`](open-questions.md) OQ-14。
+> 纯展开）。**落地状态：十份实现已加复合赋值语法与 `Load` 指令（2026-12-21）**。
+> 其中 C++ / Python / Node.js / C# / GDScript / Rust / Lua / Go 八份的 `Load` 支持
+> 宿主 `Handle` 左值；**Zig / Java 的参考 VM 没有 Handle 宿主开口，其 `Load` 仅支持
+> 标识符左值**（对象成员左值会报 "can only read a reference"）——这是 OQ-11 遗留的
+> `HandleDeref` 落地差异在这两份上的延续，不是复合赋值新引入的问题。
+> 设计取舍记在 [`open-questions.md`](open-questions.md) OQ-14。
 > 本文给出语法形态、降级产物、新指令语义与同步清单。
 
 ## 1. 决定摘要
@@ -113,13 +117,13 @@ Assign      → []
 
 1. **标识符** `a += b`：`PushId` 压槽号引用，`Load` 读槽值。
 2. **宿主引用型左值**：`obj.m += b`、`obj[key] += b` 等，只要 `Visit(left)` 压出的是
-   `Handle`（对象模型的成员绑定描述符）。`Load` 走 `HandleDeref`，`Assign` 走
-   `HandleAssign`，语义与原手写赋值完全一致。
+   `Handle`（对象模型的成员绑定描述符，或宿主容器 `At` 返回的绑定描述符）。
+   `Load` 走 `HandleDeref`，`Assign` 走 `HandleAssign`，语义与原手写赋值完全一致。
 
-**不支持原生 `String` / `BinArr` 元素**：`a[i]` 在原生容器上 `At` 返回的是整数
-**值**而非引用，`Load` 会报 "can only read a reference"，`Assign` 也认不了。这与现状
-`s[i] = 1` 不被支持一致（只有宿主容器通过 `HandleAt` 返回绑定描述符才可写），不是
-复合赋值引入的新限制。
+原生 `String` / `BinArr` 的元素是**只读**的（既有约定，见
+[vm-guide.md](vm-guide.md) §5.1）：`At` 返回整数值（码元 / 字节）而非引用，
+`s[i] = v` 本来就不能写，`s[i] += v` 同理。可写左值与手写赋值完全相同，复合赋值
+不引入新的左值限制。
 
 左值校验沿用现状：Parser 仍不做左值检查（OQ-4 待定夺），`1 += 2;` 语法通过，
 运行期 `Load` 干净报错。
@@ -132,8 +136,8 @@ token 数 49 → 56。`/i=` 由 `/` 分支的 `test(u"/i=")` 识别、吞 3 字�
 `/i =`（有空格）与单独的 `/i` 保持现状（分别是 `Div` + `Ident` + `Assign`、`Div` + `Ident`）。
 
 - `golden_lex.txt` 加 6 条（每种运算符一条），并重生成断言计数。
-- `golden.txt` 加复合赋值用例：SHAPE 会显示展开后的 `Load + Op + Assign` 序列，
-  是新增条目，不影响既有用例编号。
+- `golden.txt` 加复合赋值用例：SHAPE 显示中性节点 `CompAssign(op, left, right)`，
+  OUT 才是降级后的 `ref + Load + rhs + Op + Assign`；新增条目不影响既有用例编号。
 - 各实现本地单测加"与手写展开仅差一条 Load"的逐字节断言（Prefix 模式与
   Subscript 模式各测一遍，覆盖 §5 两类左值）。
 
@@ -149,9 +153,11 @@ token 数 49 → 56。`/i=` 由 `/` 分支的 `test(u"/i=")` 识别、吞 3 字�
 | Compiler | 降级为 `ref + Load + rhs + Op + Assign` |
 | opcode / VM | 新增 `Load` 指令 + `HandleDeref` 调用分支，编号表、指令名表同步 |
 
-**前置**：`HandleDeref` 目前**只有 C++ 落地**，其余九份还是三开口。加 `Load` 必须
-先把这九份的 `HandleDeref` 补齐（默认实现原样返回即可，与 C++ 保持一致），否则
-`Load` 对 `Handle` 无路可走。这一步与 `Load` 一起做，正好补上 OQ-11 留下的落地差异。
+**`HandleDeref` 落地情况**：OQ-11 留下"只有 C++ 有第四个开口"的差异。本次在
+Python / Node.js / C# / GDScript / Rust / Lua / Go 七份上补齐了 `HandleDeref`
+（默认原样返回，与 C++ 一致），这七份的 `Load` 因此支持宿主 `Handle` 左值。
+Zig / Java 的参考 VM 没有 Handle 宿主开口机制，其 `Load` 只认 `Identifier`，
+留待后续单独补 Handle 机制时一并处理。
 
 文档同步：`syntax-reference.md` §2.7 / §3.2 / §4 运算符优先级表、`vm-guide.md` §5
 指令表、`compiler-test-plan.md`、跨实现 quick-start，以及本契约文档。

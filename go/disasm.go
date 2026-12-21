@@ -110,7 +110,7 @@ func Disasm(prog *Program, config *CustomOpcodeConfig) string {
 				hasArg = it.info.IsVarArg
 			} else {
 				// 编号不认识就只能印数字。绝不能猜「有没有操作数」。
-				if raw > int(OpReturn) {
+				if raw > int(OpLoad) {
 					name = "Custom" + strconv.Itoa(raw)
 				} else {
 					name = "Op#" + strconv.Itoa(raw)
@@ -199,7 +199,7 @@ func Disasm(prog *Program, config *CustomOpcodeConfig) string {
 	ss += "required stack size: " + strconv.Itoa(prog.RequiredStackSize) + "\n"
 
 	for _, raw := range unknown {
-		if raw > int(OpReturn) {
+		if raw > int(OpLoad) {
 			warnings = append(warnings,
 				"opcode #"+strconv.Itoa(raw)+" is not a builtin; pass the CustomOpcodeConfig to Disasm() to decode it.")
 		} else {

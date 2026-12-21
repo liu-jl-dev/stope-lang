@@ -372,9 +372,35 @@ pub const Lexer = struct {
     }
 
     fn scanPunct(self: *Lexer, t: *Token, c: u8) !void {
+        if (self.input.len >= 3) {
+            const three = self.input[0..3];
+            if (std.mem.eql(u8, three, "/i=")) {
+                t.typ = .IDivAssign;
+                t.lexeme = three;
+                self.input = self.input[3..];
+                return;
+            }
+        }
         if (self.input.len >= 2) {
             const two = self.input[0..2];
-            const typ: ?TokenType = if (std.mem.eql(u8, two, "==")) .EQ else if (std.mem.eql(u8, two, "!=")) .NE else if (std.mem.eql(u8, two, "<=")) .LE else if (std.mem.eql(u8, two, ">=")) .GE else if (std.mem.eql(u8, two, "&&")) .And else if (std.mem.eql(u8, two, "||")) .Or else null;
+            const comp: ?TokenType = if (std.mem.eql(u8, two, "+=")) .AddAssign
+                else if (std.mem.eql(u8, two, "-=")) .SubAssign
+                else if (std.mem.eql(u8, two, "*=")) .MulAssign
+                else if (std.mem.eql(u8, two, "/=")) .DivAssign
+                else if (std.mem.eql(u8, two, "%=")) .ModAssign
+                else if (std.mem.eql(u8, two, "^=")) .PowAssign else null;
+            if (comp) |ct| {
+                t.typ = ct;
+                t.lexeme = two;
+                self.input = self.input[2..];
+                return;
+            }
+            const typ: ?TokenType = if (std.mem.eql(u8, two, "==")) .EQ
+                else if (std.mem.eql(u8, two, "!=")) .NE
+                else if (std.mem.eql(u8, two, "<=")) .LE
+                else if (std.mem.eql(u8, two, ">=")) .GE
+                else if (std.mem.eql(u8, two, "&&")) .And
+                else if (std.mem.eql(u8, two, "||")) .Or else null;
             if (typ) |tt| {
                 t.typ = tt;
                 t.lexeme = two;

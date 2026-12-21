@@ -523,5 +523,22 @@ int main() {
   };
   for (auto& c : cfs) one(c.id, c.src, c.fold);
 
+  // ==================== OQ-14：复合赋值（CA） ====================
+  // SHAPE 是中性节点 CompAssign(op, left, right)；OUT 才是降级产物
+  // ref + Load + rhs + Op + Assign（左值只求值一次）。
+  std::vector<Case> cas = {
+      {"CA-01", "a += 1;", false},
+      {"CA-02", "a -= 2;", false},
+      {"CA-03", "a *= 3;", false},
+      {"CA-04", "a /= 4;", false},
+      {"CA-05", "a %= 5;", false},
+      {"CA-06", "a /i= 2;", false},
+      {"CA-07", "a ^= 2;", false},
+      {"CA-08", "a += b * 2;", false},
+      {"CA-09", "a[0] += 1;", false},
+      {"CA-10", "1 += 2;", false},
+  };
+  for (auto& c : cas) one(c.id, c.src, c.fold);
+
   return 0;
 }

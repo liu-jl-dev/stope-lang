@@ -34,7 +34,7 @@ dotnet run --project csharp/Stope.Tests
 [1/8] 词法（golden_lex.txt）                        620 条
 [2/8] 二进制数组 + 常量折叠（golden_binarr.txt）       87 条
 [3/8] 语法（golden.txt）                           1207 条
-[4/8] 编译器（golden.txt）                          687 条
+[4/8] 编译器（golden.txt）                          717 条
 [5/8] 嵌套深度上限                                    21 条
 [6/8] 反汇编（golden_disasm.txt）                     17 条
 [7/8] STML（stml_cases.txt + golden_stml.txt）      628 条
@@ -49,8 +49,8 @@ dotnet run --project csharp/Stope.Tests
 | --- | --- | --- |
 | 词法 | 620 | 155 条用例 × 4 个字段（`TOKS` / `LEXEMES` / `ERRN` / `ERRS`） |
 | 二进制数组 + 折叠 | 87 | 1 条「行数一致」自检 + 86 行逐行比对 |
-| 语法 | 1375 | 229 条用例 × 6 个字段 + 1 条「用例数」自检 |
-| 编译器 | 687 | 229 条用例 × 3 个字段（`CMP` / `OUT` / `CERRS`） |
+| 语法 | 1435 | 239 条用例 × 6 个字段 + 1 条「用例数」自检 |
+| 编译器 | 717 | 239 条用例 × 3 个字段（`CMP` / `OUT` / `CERRS`） |
 | 嵌套深度 | 21 | 各深度档位 + 默认值 + `max_depth=0` 不检查 |
 | 反汇编 | 17 | 12 条逐字节比对 + 5 条单测（见 §6） |
 | STML | 628 | 62 条词法 × 4 + 63 条语法 × 6 + 2 条完整性自检 |
@@ -65,7 +65,7 @@ python/
     ├── run_tests.py            # 入口：八组依次跑 + 汇总
     ├── report.py               # Report：check / check_int / check_true / add_fail / dump
     ├── golden.py               # 数据定位、转义、读取、dump_program（单行产物格式）
-    ├── test_lexer.py           # 588
+    ├── test_lexer.py           # 656
     ├── test_binarr.py          # 87（二进制数组 + 常量折叠矩阵）
     ├── test_parser.py          # 1207 + run_depth()（深度那 21 条）
     ├── test_compiler.py        # 603
@@ -84,7 +84,7 @@ python/
 
 | 文件 | 条数 | 谁生成 | 谁在读 |
 | --- | --- | --- | --- |
-| `golden_lex.txt` | 147 | `cpp/tools/golden_lex.cpp` | 词法组 |
+| `golden_lex.txt` | 164 | `cpp/tools/golden_lex.cpp` | 词法组 |
 | `golden.txt` | 195 | `cpp/tools/golden.cpp` | 语法组 + 编译器组 |
 | `golden_binarr.txt` | 86 | `cpp/tools/golden_binarr.cpp` | 二进制数组 + 折叠组 |
 | `golden_disasm.txt` | 12 | `cpp/tools/golden_disasm.cpp` | 反汇编组 |
@@ -200,7 +200,7 @@ rep.add_fail(cid, "为什么")                  # 直接记一条失败（编译
 | --- | --- |
 | 词法 | `golden_lex.txt` 全覆盖（155 条 × 4 字段）。`TokenType` 48 个成员中，`Invalid` / `Eof` / 各类字面量 / 全部标点 / 关键字都有用例 |
 | 常量折叠 | `golden_binarr.txt` 的 `FB` / `FU` 矩阵：每个运算符 × 每个常量类型的「折 / 不折」预期都在数据里 |
-| 语法 | `golden.txt` 229 条，含形状串、语句行号序列、错误文案与条数 |
+| 语法 | `golden.txt` 239 条，含形状串、语句行号序列、错误文案与条数 |
 | 编译器 | 同一批 229 条的产物（`OUT`）+ 编译状态（`CMP`）+ 编译错误（`CERRS`） |
 | 反汇编 | 12 条（`MODE=src` 走「源码→编译→反汇编」，`MODE=raw` 直接给指令流）+ 5 条单测 |
 | STML | 126 条用例（62 词法 + 64 语法），12 个 `TokenType` 全部覆盖 |

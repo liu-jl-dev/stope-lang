@@ -491,6 +491,27 @@ impl Lexer {
     // ------------------------------------------------------------ 标点 / 空白
 
     fn scan_punct(&mut self, token: &mut Token, c: u8) {
+        if self.rest().starts_with("/i=") {
+            token.type_ = TokenType::IDivAssign;
+            token.lexeme = self.src[self.pos..self.pos + 3].to_string();
+            self.pos += 3;
+            return;
+        }
+        let compound = match self.rest().get(..2) {
+            Some("+=") => Some(TokenType::AddAssign),
+            Some("-=") => Some(TokenType::SubAssign),
+            Some("*=") => Some(TokenType::MulAssign),
+            Some("/=") => Some(TokenType::DivAssign),
+            Some("%=") => Some(TokenType::ModAssign),
+            Some("^=") => Some(TokenType::PowAssign),
+            _ => None,
+        };
+        if let Some(t) = compound {
+            token.type_ = t;
+            token.lexeme = self.src[self.pos..self.pos + 2].to_string();
+            self.pos += 2;
+            return;
+        }
         let two = match self.rest().get(..2) {
             Some("==") => Some(TokenType::EQ),
             Some("!=") => Some(TokenType::NE),

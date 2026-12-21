@@ -154,3 +154,12 @@ ID=LEX-P-10	SRC=a:b.c	TOKS=Ident(1)[a:b] Dot(1) Ident(1)[c] Eof(1)	LEXEMES=	ERRN
 ID=LEX-P-11	SRC=a.b:c	TOKS=Ident(1)[a] Dot(1) Ident(1)[b:c] Eof(1)	LEXEMES=	ERRN=0	ERRS=
 ID=LEX-MIX-01	SRC=let a = 1 + 2.5; // c\n return a;	TOKS=Let(1)[let] Ident(1)[a] Assign(1) Integer(1)[1]=1 Add(1) Float(1)[2.5]=2.5 Semi(1) Return(2)[return] Ident(2)[a] Semi(2) Eof(2)	LEXEMES=3:1,5:2.5	ERRN=0	ERRS=
 ID=LEX-MIX-02	SRC=if a { b[0] = 'x 41'; }	TOKS=If(1)[if] Ident(1)[a] LBrace(1) Ident(1)[b] LBrack(1) Integer(1)[0]=0 RBrack(1) Assign(1) BinArr(1) Semi(1) RBrace(1) Eof(1)	LEXEMES=5:0,8:x 41	ERRN=0	ERRS=
+ID=LEX-CA-01	SRC=a += b	TOKS=Ident(1)[a] AddAssign(1) Ident(1)[b] Eof(1)	LEXEMES=	ERRN=0	ERRS=
+ID=LEX-CA-02	SRC=a -= b	TOKS=Ident(1)[a] SubAssign(1) Ident(1)[b] Eof(1)	LEXEMES=	ERRN=0	ERRS=
+ID=LEX-CA-03	SRC=a *= b	TOKS=Ident(1)[a] MulAssign(1) Ident(1)[b] Eof(1)	LEXEMES=	ERRN=0	ERRS=
+ID=LEX-CA-04	SRC=a /= b	TOKS=Ident(1)[a] DivAssign(1) Ident(1)[b] Eof(1)	LEXEMES=	ERRN=0	ERRS=
+ID=LEX-CA-05	SRC=a %= b	TOKS=Ident(1)[a] ModAssign(1) Ident(1)[b] Eof(1)	LEXEMES=	ERRN=0	ERRS=
+ID=LEX-CA-06	SRC=a /i= b	TOKS=Ident(1)[a] IDivAssign(1) Ident(1)[b] Eof(1)	LEXEMES=	ERRN=0	ERRS=
+ID=LEX-CA-07	SRC=a ^= b	TOKS=Ident(1)[a] PowAssign(1) Ident(1)[b] Eof(1)	LEXEMES=	ERRN=0	ERRS=
+ID=LEX-CA-08	SRC=+= -= *= /= %= /i= ^=	TOKS=AddAssign(1) SubAssign(1) MulAssign(1) DivAssign(1) ModAssign(1) IDivAssign(1) PowAssign(1) Eof(1)	LEXEMES=	ERRN=0	ERRS=
+ID=LEX-CA-09	SRC=a /i = b	TOKS=Ident(1)[a] Div(1) Ident(1)[i] Assign(1) Ident(1)[b] Eof(1)	LEXEMES=	ERRN=0	ERRS=

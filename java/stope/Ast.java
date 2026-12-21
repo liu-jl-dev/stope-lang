@@ -85,6 +85,12 @@ public final class Ast {
         public CustomExpr(int line, String n, List<Expr> a) { super(line); name = n; args = a; }
     }
     /** `.` 取成员的中性节点：只记语法事实，降级时机留给 Compiler。name 可带冒号段。 */
+    /** OQ-14：复合赋值中性节点。 */
+    public static final class CompoundAssignStmt extends Stmt {
+        public final int op; public final Expr left, right;
+        public CompoundAssignStmt(int line, int op, Expr l, Expr r) { super(line); this.op = op; this.left = l; this.right = r; }
+    }
+
     public static final class MemberExpr extends Expr {
         public final Expr container; public final String name;
         public MemberExpr(int line, Expr c, String n) { super(line); container = c; name = n; }
@@ -172,6 +178,7 @@ public final class Ast {
                 if (x.elseProg != null) { out.append("Else{"); prog(x.elseProg); out.append('}'); }
             } else if (s instanceof WhileStmt x) { out.append("While("); expr(x.cond); out.append("){"); prog(x.prog); out.append('}'); }
             else if (s instanceof AssignStmt x) { out.append("Assign("); expr(x.left); out.append(", "); expr(x.right); out.append(')'); }
+            else if (s instanceof CompoundAssignStmt x) { out.append("CompAssign(").append(TokenType.name(x.op)).append(", "); expr(x.left); out.append(", "); expr(x.right); out.append(')'); }
             else if (s instanceof BreakStmt) out.append("Break");
             else if (s instanceof ContinueStmt) out.append("Continue");
             else if (s instanceof DeferStmt x) { out.append("Defer("); stmt(x.inner); out.append(')'); }

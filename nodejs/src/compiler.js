@@ -710,6 +710,24 @@ class Compiler extends ASTVisitor {
     this.emitOp(Opcode.Assign)
     this.stackSizeMgr.dec(2)
   }
+  onVisitCompoundAssignStmt(s) {
+    // OQ-14：左值只求值一次。ref + Load + rhs + Op + Assign。
+    if (s.leftExpr.nodeType === NodeType.IdentExpr) {
+      const idx = this.identSlot(s.leftExpr.ident)
+      this.emitOp(Opcode.PushId)
+      this.emitIndex(idx)
+      this.stackSizeMgr.inc()
+    } else {
+      this.visit(s.leftExpr)
+    }
+    this.emitOp(Opcode.Load)
+    this.stackSizeMgr.inc()
+    this.visit(s.rightExpr)
+    this.emitOp(compoundAssignOpcode(s.op))
+    this.stackSizeMgr.dec()
+    this.emitOp(Opcode.Assign)
+    this.stackSizeMgr.dec(2)
+  }
   onVisitBreakStmt(s) {
     // 找最内层 WhileScope。途中先撞到 defer 载荷边界 = 目标循环在载荷外：
     // 载荷在退出点才执行，break 从收尾代码里跳回主流程是灾难语义，禁。
@@ -996,6 +1014,15 @@ class Compiler extends ASTVisitor {
 }
 
 // 二元运算符 -> 指令。注意二元 `-` 是 Sub 而不是 Minus。
+function compoundAssignOpcode(op) {
+  const T = TokenType
+  const m = new Map([[T.AddAssign, Opcode.Add], [T.SubAssign, Opcode.Sub],
+    [T.MulAssign, Opcode.Mul], [T.DivAssign, Opcode.Div],
+    [T.ModAssign, Opcode.Mod], [T.IDivAssign, Opcode.IDiv],
+    [T.PowAssign, Opcode.Pow]])
+  return m.get(op)
+}
+
 function binaryOpcode(op) {
   const T = TokenType
   if (op === T.EQ) return Opcode.EQ

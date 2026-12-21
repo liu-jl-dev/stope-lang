@@ -61,7 +61,7 @@ python/
 C++ 是**权威实现**，出现分歧时以 C++ 的实测行为为准。本实现的做法是：
 
 - **期望值不手写**：全部由 `gdscript/test/data/` 的 golden 数据驱动
-  （`golden_lex.txt` 155 条、`golden.txt` 229 条、`golden_binarr.txt` 86 条、
+  （`golden_lex.txt` 155 条、`golden.txt` 239 条、`golden_binarr.txt` 86 条、
   `golden_disasm.txt` 12 条、`golden_stml.txt` 121 条）。改行为时先重生成数据：
   `cmake --build cpp/build --target gen-golden`。
 - **类型映射**（Python 的 `int` 是无限精度，这份对照最值得记住）：
@@ -103,7 +103,7 @@ C++ 是**权威实现**，出现分歧时以 C++ 的实测行为为准。本实�
 ## 测试
 
 ```
-[1/8] 词法（golden_lex.txt）                        588 条
+[1/8] 词法（golden_lex.txt）                        656 条
 [2/8] 二进制数组 + 常量折叠（golden_binarr.txt）       87 条
 [3/8] 语法（golden.txt）                           1171 条
 [4/8] 编译器（golden.txt）                          585 条

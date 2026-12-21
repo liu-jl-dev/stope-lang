@@ -37,10 +37,11 @@ Opcode[Opcode["GoTo"] = 29] = "GoTo"
 Opcode[Opcode["GetArg"] = 30] = "GetArg"
 Opcode[Opcode["ArgNum"] = 31] = "ArgNum"
 Opcode[Opcode["Return"] = 32] = "Return"
+Opcode[Opcode["Load"] = 33] = "Load" // OQ-14
 
 Object.freeze(Opcode)
 
-const kFirstCustomOpcode = Opcode.Return + 1 // 33
+const kFirstCustomOpcode = Opcode.Load + 1 // 34（OQ-14 后移）
 
 class CustomOpcode {
   constructor(opcode, argNum = -1) {

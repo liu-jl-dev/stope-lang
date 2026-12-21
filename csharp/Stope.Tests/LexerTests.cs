@@ -6,7 +6,7 @@ namespace Stope.Tests;
 /// <summary>
 /// 词法：全部由 <c>golden_lex.txt</c>（C++ 探针 dump）驱动，逐条比 TOKS / LEXEMES / ERRN / ERRS。
 /// <para>
-/// 147 条用例覆盖 整数 / 浮点 / 标识符 / 关键字 / 字符串 / 二进制串 / 标点 / 空白注释 /
+/// 156 条用例覆盖 整数 / 浮点 / 标识符 / 关键字 / 字符串 / 二进制串 / 标点 / 空白注释 /
 /// 行号 / 错误 / 健壮性 / 自定义指令。用例编号与 <c>cpp/test/test_lexer_*.cpp</c> 一一对应
 /// （<c>I-xx</c> 整数、<c>F-xx</c> 浮点 …… 见 <c>docs/zh-cn/lexer-test-plan.md</c>）。
 /// </para>

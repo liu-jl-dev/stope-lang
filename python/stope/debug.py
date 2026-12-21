@@ -1,6 +1,6 @@
 """``Program`` 反汇编（调试用）—— 端口 ``cpp/include/stope/debug.hpp`` 的 ``Disasm``。
 
-内置 33 条指令的名字与「是否带操作数」是固定的；自定义指令（编号 > ``Opcode.Return``）
+内置 34 条指令的名字与「是否带操作数」是固定的；自定义指令（编号 > ``Opcode.Load``）
 的名字、参数个数只有 :class:`CustomOpcodeConfig` 知道。所以产物里只要可能有自定义指令，
 就得用 ``disasm(program, config)`` 打印：
 
@@ -25,6 +25,7 @@ _BUILTIN_NAMES = [
     "Add", "Sub", "EQ", "NE", "LT",
     "LE", "GT", "GE", "If", "GoTo",
     "GetArg", "ArgNum", "Return",
+    "GetArg", "ArgNum", "Return", "Load",
 ]
 _BUILTIN_COUNT = len(_BUILTIN_NAMES)
 
@@ -114,7 +115,7 @@ def disasm(prog, config=None) -> str:
             else:
                 # 编号不认识就只能印数字。绝不能猜「有没有操作数」，否则会把下一条
                 # 指令当成操作数吃掉、后面整段错位。
-                name = ("Custom%d" % raw) if raw > Opcode.Return else ("Op#%d" % raw)
+                name = ("Custom%d" % raw) if raw > Opcode.Load else ("Op#%d" % raw)
                 if raw not in unknown:
                     unknown.append(raw)
         parts.append(_pad_right("[%d]" % i, 8) + _pad_right(name, name_width) + " ")
@@ -172,7 +173,7 @@ def disasm(prog, config=None) -> str:
     ss += "required stack size: " + str(prog.required_stack_size) + "\n"
 
     for raw in unknown:
-        if raw > Opcode.Return:
+        if raw > Opcode.Load:
             warnings.append(
                 "opcode #%d is not a builtin; pass the CustomOpcodeConfig to "
                 "Disasm() to decode it." % raw)

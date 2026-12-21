@@ -497,6 +497,28 @@ public sealed class Lexer
     /// <summary>先按两字符查表（<c>== != &lt;= &gt;= &amp;&amp; ||</c>），再按单字符查表。</summary>
     private void ScanPunct(Token token, char c)
     {
+        if (_pos + 2 < _input.Length)
+        {
+            string three = _input.Substring(_pos, 3);
+            if (ThreeCharOps.TryGetValue(three, out var t3))
+            {
+                token.Type = t3;
+                token.Lexeme = three;
+                Advance(3);
+                return;
+            }
+        }
+        if (_pos + 1 < _input.Length)
+        {
+            string compound = _input.Substring(_pos, 2);
+            if (CompoundOps.TryGetValue(compound, out var tc))
+            {
+                token.Type = tc;
+                token.Lexeme = compound;
+                Advance(2);
+                return;
+            }
+        }
         if (_pos + 1 < _input.Length)
         {
             string two = _input.Substring(_pos, 2);
@@ -634,6 +656,18 @@ public sealed class Lexer
         ["args"] = TokenType.Args,
         ["argc"] = TokenType.Argc,
         ["export"] = TokenType.Export,
+    };
+
+    private static readonly Dictionary<string, TokenType> ThreeCharOps = new()
+    {
+        ["/i="] = TokenType.IDivAssign,
+    };
+
+    private static readonly Dictionary<string, TokenType> CompoundOps = new()
+    {
+        ["+="] = TokenType.AddAssign, ["-="] = TokenType.SubAssign,
+        ["*="] = TokenType.MulAssign, ["/="] = TokenType.DivAssign,
+        ["%="] = TokenType.ModAssign, ["^="] = TokenType.PowAssign,
     };
 
     private static readonly Dictionary<string, TokenType> TwoCharOps = new()

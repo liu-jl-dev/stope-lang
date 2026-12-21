@@ -209,7 +209,7 @@ use stope::opcode::{Opcode, BUILTIN_NAMES};
 /// 「单行产物格式」（docs/zh-cn/compiler-test-plan.md §2.3）。
 pub fn dump_program(prog: &stope::Program, custom: Option<&stope::CustomOpcodeConfig>) -> String {
     fn has_arg(op: i32, custom: Option<&stope::CustomOpcodeConfig>) -> bool {
-        if op > Opcode::Return as i32 {
+        if op > Opcode::Load as i32 {
             if let Some(cfg) = custom {
                 for (_, info) in &cfg.opcodes {
                     if info.opcode == op {
@@ -233,7 +233,7 @@ pub fn dump_program(prog: &stope::Program, custom: Option<&stope::CustomOpcodeCo
         first = false;
         let op = ops[i];
         i += 1;
-        if op > Opcode::Return as i32 {
+        if op > Opcode::Load as i32 {
             out.push_str(&format!("Opcode({})", op));
         } else {
             out.push_str(BUILTIN_NAMES[op as usize]);

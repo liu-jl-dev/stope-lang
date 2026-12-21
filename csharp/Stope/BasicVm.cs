@@ -192,8 +192,11 @@ public class Api
         Ops.Pow, Ops.Mul, Ops.Div, Ops.IDiv, Ops.Mod,
         Ops.Add, Ops.Sub, Ops.EQ, Ops.NE, Ops.LT,
         Ops.LE, Ops.GT, Ops.GE, Ops.If, Ops.GoTo,
-        Ops.GetArg, Ops.ArgNum, Ops.Return,
+        Ops.GetArg, Ops.ArgNum, Ops.Return, Ops.Load,
     };
+
+    /// <summary>OQ-14：Handle 作右值时的读值，默认原样返回。</summary>
+    public virtual object? HandleDeref(State s, Handle handle) => handle;
 
     public virtual object? HandleAt(State s, Handle handle, object? key)
     {
@@ -362,6 +365,29 @@ public static class Ops
         }
         s.Variables[id.Index] = s.Stack[^1];
         s.PopN(2);
+    }
+
+    /// <summary>OQ-14：非破坏读引用，栈 [ref] -> [ref, value]。</summary>
+    public static void Load(State s)
+    {
+        if (s.Stack.Count == 0) { s.Error("stack underflow. "); return; }
+        var rv = s.Stack[^1];
+        object? value;
+        if (rv is Identifier id)
+        {
+            value = s.Variables[id.Index];
+        }
+        else if (rv is Handle h)
+        {
+            value = s.Api.HandleDeref(s, h);
+            if (s.HasError()) return;
+        }
+        else
+        {
+            s.Error("Load can only read a reference. ");
+            return;
+        }
+        s.Stack.Add(value);
     }
 
     public static void PushNull(State s) => s.Stack.Add(null);

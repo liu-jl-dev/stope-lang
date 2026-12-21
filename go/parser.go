@@ -385,6 +385,14 @@ func (p *Parser) parseContinueStmt(depth int) Node {
 	return stmt
 }
 
+func isCompoundAssign(t TokenType) bool {
+	switch t {
+	case TAddAssign, TSubAssign, TMulAssign, TDivAssign, TModAssign, TIDivAssign, TPowAssign:
+		return true
+	}
+	return false
+}
+
 func (p *Parser) parseExprOrAssignStmt(depth int) Node {
 	leftExpr := p.parseExpr(PLowest, depth)
 	if leftExpr == nil {
@@ -401,6 +409,18 @@ func (p *Parser) parseExprOrAssignStmt(depth int) Node {
 		p.nextToken() // 到达 ;
 		if p.CurToken.Type != TSemi {
 			p.error(p.CurToken.Line, "expected \";\" at end of assign statement. ")
+		}
+		p.nextToken()
+		return a
+	}
+	if isCompoundAssign(p.CurToken.Type) {
+		op := p.CurToken.Type
+		p.nextToken()
+		a := &CompoundAssignStmt{NodeBase{leftExpr.Line()}, op, leftExpr, nil}
+		a.RightExpr = p.parseExpr(PLowest, depth)
+		p.nextToken()
+		if p.CurToken.Type != TSemi {
+			p.error(p.CurToken.Line, "expected \";\" at end of compound assign statement. ")
 		}
 		p.nextToken()
 		return a

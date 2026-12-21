@@ -167,7 +167,7 @@ static func dump_program(p:Program.Program, cis:Dictionary = {}) -> String:
 		if i > 0: s += ' '
 		var op:int = p.opcodes[i]; i += 1
 		var has_param:bool
-		if op > Op.Return:
+		if op > Op.Load:
 			s += str('Opcode(', op, ')')
 			has_param = false
 			for k in cis.keys():

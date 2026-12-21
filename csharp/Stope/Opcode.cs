@@ -48,15 +48,16 @@ public enum Opcode
     GetArg = 30,
     ArgNum = 31,
     Return = 32,
+    Load = 33, // OQ-14：非破坏读引用
 }
 
-/// <summary>自定义指令的起始编号（33）。产物里 ≥ 它的编号都不是内置指令。</summary>
+/// <summary>自定义指令的起始编号（34，OQ-14 后移）。产物里 ≥ 它的编号都不是内置指令。</summary>
 public static class OpcodeLimits
 {
-    public const int FirstCustomOpcode = (int)Opcode.Return + 1;
+    public const int FirstCustomOpcode = (int)Opcode.Load + 1;
 
-    /// <summary>内置指令条数（33）。</summary>
-    public const int BuiltinCount = (int)Opcode.Return + 1;
+/// <summary>内置指令条数（34）。</summary>
+    public const int BuiltinCount = (int)Opcode.Load + 1;
 }
 
 /// <summary>登记表里的一条自定义指令。</summary>

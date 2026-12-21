@@ -27,6 +27,7 @@ pub const Stmt = struct {
         if_stmt: IfData,
         while_stmt: WhileData,
         assign_stmt: struct { left: *Expr, right: *Expr },
+        compound_assign_stmt: struct { op: TokenType, left: *Expr, right: *Expr },
         break_stmt,
         continue_stmt,
         defer_stmt: ?*Stmt,
@@ -162,6 +163,15 @@ pub const Shaper = struct {
             },
             .assign_stmt => |a| {
                 try self.w("Assign(");
+                try self.expr(a.left);
+                try self.w(", ");
+                try self.expr(a.right);
+                try self.w(")");
+            },
+            .compound_assign_stmt => |a| {
+                try self.w("CompAssign(");
+                try self.w(tok.typeName(a.op));
+                try self.w(", ");
                 try self.expr(a.left);
                 try self.w(", ");
                 try self.expr(a.right);

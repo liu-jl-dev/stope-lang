@@ -93,6 +93,11 @@ public static class Shape
                 var n = (AssignStmt)s;
                 return "Assign(" + Expr(n.LeftExpr) + ", " + Expr(n.RightExpr) + ")";
             }
+            case AstNodeType.CompoundAssignStmt:
+            {
+                var n = (CompoundAssignStmt)s;
+                return "CompAssign(" + n.Op + ", " + Expr(n.LeftExpr) + ", " + Expr(n.RightExpr) + ")";
+            }
             case AstNodeType.BreakStmt:
                 return "Break";
             case AstNodeType.ContinueStmt:

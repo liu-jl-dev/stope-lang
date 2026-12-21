@@ -287,6 +287,12 @@ public final class Parser {
         };
     }
 
+    private static boolean isCompoundAssign(int t) {
+        return t == TokenType.AddAssign || t == TokenType.SubAssign || t == TokenType.MulAssign
+            || t == TokenType.DivAssign || t == TokenType.ModAssign || t == TokenType.IDivAssign
+            || t == TokenType.PowAssign;
+    }
+
     private Stmt parseExprOrAssignStmt(int depth) {
         Expr left = parseExpr(Prec.lowest, depth);
         if (left == null) return null;
@@ -299,6 +305,16 @@ public final class Parser {
             if (cur.typ != TokenType.Semi) addError(cur.line, "expected \";\" at end of assign statement. ");
             nextToken();
             if (right != null) return new AssignStmt(left.line, left, right);
+            return null;
+        }
+        if (isCompoundAssign(cur.typ)) {
+            int op = cur.typ;
+            nextToken();
+            Expr right = parseExpr(Prec.lowest, depth);
+            nextToken();
+            if (cur.typ != TokenType.Semi) addError(cur.line, "expected \";\" at end of compound assign statement. ");
+            nextToken();
+            if (right != null) return new Ast.CompoundAssignStmt(left.line, op, left, right);
             return null;
         }
         addError(cur.line, "expected \";\" or \"=\". ");

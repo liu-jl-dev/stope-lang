@@ -8,12 +8,12 @@ enum Opcode {
 	Pow, Mul, Div, IDiv, Mod,
 	Add, Sub, EQ, NE, LT,
 	LE, GT, GE, If, GoTo,
-	GetArg, ArgNum, Return,
-} # 共 33 个
+	GetArg, ArgNum, Return, Load,
+} # 共 34 个
 
 # 自定义指令的编号从这里往上排（对应 cpp/include/stope/debug.hpp 的 kFirstCustomOpcode）。
 # 占用 0..32 的编号会在反汇编时被当成内置指令解码，没有别的选择。
-const FIRST_CUSTOM_OPCODE := Opcode.Return + 1
+const FIRST_CUSTOM_OPCODE := Opcode.Load + 1
 
 class CustomOpcode:
 	var name:String
@@ -43,4 +43,5 @@ static func has_a_param(inst:int) -> bool:
 	if inst <= Opcode.GE: return false		# 12..27
 	if inst <= Opcode.GoTo: return true		# 28..29 If / GoTo 的跳转目标
 	if inst <= Opcode.ArgNum: return false	# 30..31
-	return true								# 32 Return 的返回值个数
+	if inst <= Opcode.Return: return true	# 32 Return 的返回值个数
+	return false								# 33 Load 无操作数

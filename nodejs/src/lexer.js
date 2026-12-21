@@ -248,6 +248,20 @@ class Lexer {
   }
   // 先按两字符查表（== != <= >= && ||），再按单字符查表
   scanPunct(token, c) {
+    const three = threeCharOps.get(this.input.slice(0, 3))
+    if (three !== undefined) {
+      token.type = three
+      token.lexeme = this.input.slice(0, 3)
+      this.input = this.input.slice(3)
+      return
+    }
+    const comp = compoundTwoCharOps.get(this.input.slice(0, 2))
+    if (comp !== undefined) {
+      token.type = comp
+      token.lexeme = this.input.slice(0, 2)
+      this.input = this.input.slice(2)
+      return
+    }
     const two = twoCharOps.get(this.input.slice(0, 2))
     if (two !== undefined) {
       token.type = two
@@ -389,6 +403,15 @@ const keywords = new Map([
   ['true', TokenType.True], ['args', TokenType.Args],
   ['argc', TokenType.Argc], ['export', TokenType.Export],
   ['defer', TokenType.Defer],
+])
+
+const threeCharOps = new Map([
+  ['/i=', TokenType.IDivAssign],
+])
+const compoundTwoCharOps = new Map([
+  ['+=', TokenType.AddAssign], ['-=', TokenType.SubAssign],
+  ['*=', TokenType.MulAssign], ['/=', TokenType.DivAssign],
+  ['%=', TokenType.ModAssign], ['^=', TokenType.PowAssign],
 ])
 
 const twoCharOps = new Map([

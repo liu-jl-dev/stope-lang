@@ -77,7 +77,7 @@ csharp/Stope.Tests/
 
 | 文件 | 条数 | 谁用 |
 | --- | --- | --- |
-| `golden_lex.txt` | 147 | 词法 |
+| `golden_lex.txt` | 164 | 词法 |
 | `golden.txt` | 195 | 语法 + 编译器共用（各取自己的字段） |
 | `golden_binarr.txt` | 86 | 二进制数组 + 折叠矩阵 |
 | `stml_cases.txt` | 121 | STML **用例清单**（四方共用） |
@@ -103,7 +103,7 @@ C++ 工具链）。C# 只负责产出同格式文本再逐字段比对。手推�
 
 | 组 | 数据文件 | 比对字段 | 条数 |
 | --- | --- | --- | --- |
-| 词法 | `golden_lex.txt` | `TOKS` `LEXEMES` `ERRN` `ERRS` | 147 × 4 = **588** |
+| 词法 | `golden_lex.txt` | `TOKS` `LEXEMES` `ERRN` `ERRS` | 164 × 4 = **656** |
 | 二进制数组 + 折叠 | `golden_binarr.txt` | 整行（`BA` / `FB` / `FU`） | 86 + 1 = **87** |
 | 语法 + 编译器 | `golden.txt` | `SHAPE` `LINES` `PERR` `PERRS` `LEXERR` `LEXERRS` `CMP` `OUT` `CERRS` | 195 × 9 + 1 = **1756** |
 | 反汇编 | `golden_disasm.txt` | `DIS`（整段，逐字节） | **12** |

@@ -35,13 +35,14 @@ pub const Opcode = enum(u16) {
     GetArg,
     ArgNum,
     Return,
+    Load, // OQ-14
 };
 
-pub const kFirstCustomOpcode: u16 = @intFromEnum(Opcode.Return) + 1;
+pub const kFirstCustomOpcode: u16 = @intFromEnum(Opcode.Load) + 1;
 
 /// 带操作数的内置指令（操作数紧跟在 opcodes 里）。自定义指令由登记表决定。
 pub fn hasArg(op: u16) bool {
-    if (op > @intFromEnum(Opcode.Return)) return false; // 自定义指令由调用方查表
+if (op > @intFromEnum(Opcode.Load)) return false;
     const o: Opcode = @enumFromInt(op);
     return switch (o) {
         .PushInt, .PushFloat, .PushString, .PushBinArr, .PushValue, .PushId,

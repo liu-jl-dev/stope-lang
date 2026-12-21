@@ -364,6 +364,11 @@ function Parser:parse_continue_stmt(_depth)
     return stmt
 end
 
+local function is_compound_assign(t)
+    return t == T.AddAssign or t == T.SubAssign or t == T.MulAssign
+        or t == T.DivAssign or t == T.ModAssign or t == T.IDivAssign or t == T.PowAssign
+end
+
 function Parser:parse_expr_or_assign_stmt(depth)
     local left_expr = self:parse_expr(P.Lowest, depth)
     if left_expr == nil then
@@ -383,6 +388,20 @@ function Parser:parse_expr_or_assign_stmt(depth)
         self:next_token() -- 到达 ;
         if self.cur_token.type ~= T.Semi then
             self:error(self.cur_token.line, 'expected ";" at end of assign statement. ')
+        end
+        self:next_token()
+        return a
+    end
+    if is_compound_assign(self.cur_token.type) then
+        local op = self.cur_token.type
+        self:next_token()
+        local a = ast.CompoundAssignStmt(left_expr.line)
+        a.op = op
+        a.left_expr = left_expr
+        a.right_expr = self:parse_expr(P.Lowest, depth)
+        self:next_token()
+        if self.cur_token.type ~= T.Semi then
+            self:error(self.cur_token.line, 'expected ";" at end of compound assign statement. ')
         end
         self:next_token()
         return a

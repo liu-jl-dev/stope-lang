@@ -9,7 +9,7 @@ namespace Stope;
 /// <c>Disasm</c>。
 /// <para>
 /// 内置 33 条指令的名字与「是否带操作数」是固定的；自定义指令（编号 &gt;
-/// <see cref="Opcode.Return"/>）的名字、参数个数只有 <see cref="CustomOpcodeConfig"/> 知道。
+/// <see cref="Opcode.Load"/>）的名字、参数个数只有 <see cref="CustomOpcodeConfig"/> 知道。
 /// 所以产物里只要可能有自定义指令，就得用 <c>Disasm(program, config)</c> 打印：
 /// </para>
 /// <list type="bullet">
@@ -38,7 +38,7 @@ public static class Debug
         "Pow", "Mul", "Div", "IDiv", "Mod",
         "Add", "Sub", "EQ", "NE", "LT",
         "LE", "GT", "GE", "If", "GoTo",
-        "GetArg", "ArgNum", "Return",
+        "GetArg", "ArgNum", "Return", "Load",
     };
 
     /// <summary>内置指令条数（= 数组长度，33）。</summary>
@@ -147,7 +147,7 @@ public static class Debug
             {
                 // 编号不认识就只能印数字。绝不能猜「有没有操作数」，否则会把下一条指令
                 // 当成操作数吃掉、后面整段错位。
-                name = raw > (int)Opcode.Return ? "Custom" + raw : "Op#" + raw;
+                name = raw > (int)Opcode.Load ? "Custom" + raw : "Op#" + raw;
                 if (!unknown.Contains(raw)) unknown.Add(raw);
             }
             sb.Append(PadRight("[" + i + "]", 8)).Append(PadRight(name, nameWidth)).Append(' ');
@@ -211,7 +211,7 @@ public static class Debug
 
         foreach (var raw in unknown)
         {
-            if (raw > (int)Opcode.Return)
+            if (raw > (int)Opcode.Load)
                 warnings.Add($"opcode #{raw} is not a builtin; pass the CustomOpcodeConfig to Disasm() to decode it.");
             else
                 warnings.Add($"opcode #{raw} is not a valid instruction (unpatched placeholder?).");

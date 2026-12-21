@@ -281,7 +281,8 @@ def dump_program(prog, custom=None) -> str:
             return True
         if op <= int(_ARGNUM):
             return False
-        return True
+        if op == int(_Opcode.Return): return True
+        return False  # Load 无参
 
     parts = ["code["]
     ops = prog.opcodes
@@ -319,11 +320,11 @@ def dump_program(prog, custom=None) -> str:
 _BUILTIN_NAMES = ["Assign", "PushNull", "PushFalse", "PushTrue", "PushInt", "PushFloat",
                   "PushString", "PushBinArr", "PushValue", "PushId", "Call", "At", "Pop",
                   "Minus", "Not", "Pow", "Mul", "Div", "IDiv", "Mod", "Add", "Sub", "EQ",
-                  "NE", "LT", "LE", "GT", "GE", "If", "GoTo", "GetArg", "ArgNum", "Return"]
+                  "NE", "LT", "LE", "GT", "GE", "If", "GoTo", "GetArg", "ArgNum", "Return", "Load"]
 
 _PUSH_TRUE = _Opcode.PushTrue
 _AT = _Opcode.At
 _GE = _Opcode.GE
 _GOTO = _Opcode.GoTo
 _ARGNUM = _Opcode.ArgNum
-_RETURN = _Opcode.Return
+_RETURN = _Opcode.Load

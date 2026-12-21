@@ -69,6 +69,16 @@ _TWO_CHAR_OPS = {
     "&&": TokenType.And, "||": TokenType.Or,
 }
 
+_THREE_CHAR_OPS = {
+    "/i=": TokenType.IDivAssign,
+}
+
+_TWO_CHAR_COMPOUND = {
+    "+=": TokenType.AddAssign, "-=": TokenType.SubAssign,
+    "*=": TokenType.MulAssign, "/=": TokenType.DivAssign,
+    "%=": TokenType.ModAssign, "^=": TokenType.PowAssign,
+}
+
 _ONE_CHAR_OPS = {
     ",": TokenType.Comma, ";": TokenType.Semi,
     "(": TokenType.LParen, ")": TokenType.RParen,
@@ -349,7 +359,19 @@ class Lexer:
     # ------------------------------------------------------------ 标点 / 空白
 
     def scan_punct(self, token: Token, c: str) -> None:
-        """先按两字符查表（``== != <= >= && ||``），再按单字符查表。"""
+        """先按三字符（``/i=``），再两字符（含复合赋值），最后单字符。"""
+        three = _THREE_CHAR_OPS.get(self.input[:3])
+        if three is not None:
+            token.type = three
+            token.lexeme = self.input[:3]
+            self.input = self.input[3:]
+            return
+        two = _TWO_CHAR_COMPOUND.get(self.input[:2])
+        if two is not None:
+            token.type = two
+            token.lexeme = self.input[:2]
+            self.input = self.input[2:]
+            return
         two = _TWO_CHAR_OPS.get(self.input[:2])
         if two is not None:
             token.type = two

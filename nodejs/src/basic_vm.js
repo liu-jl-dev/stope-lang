@@ -189,7 +189,7 @@ class Api {
       opPow, opMul, opDiv, opIDiv, opMod,
       opAdd, opSub, opEQ, opNE, opLT,
       opLE, opGT, opGE, opIf, opGoTo,
-      opGetArg, opArgNum, opReturn,
+      opGetArg, opArgNum, opReturn, opLoad,
     ]
   }
 
@@ -199,6 +199,10 @@ class Api {
   // 模块级函数，Handle 分支经 **s.api**（State 挂着的 Api 实例）转发 —— 覆写
   // 自然生效，栈纪律（弹参、压返回值）由指令负责，覆写者只管算值、出错时
   // s.Error(...)。
+  handleDeref(_s, handle) {
+    // OQ-14：默认原样返回（与 C++ 一致）。
+    return handle
+  }
   handleAt(_s, _handle, _key) {
     _s.Error('no implement for container type. ')
     return null
@@ -293,6 +297,26 @@ function opAssign(s) {
   const vIndex = s.AtTop(2).index
   s.variables[vIndex] = s.stack[s.stack.length - 1]
   s.PopN(2)
+}
+
+function opLoad(s) {
+  // OQ-14：非破坏读引用，栈 [ref] -> [ref, value]。
+  if (s.stack.length === 0) {
+    s.Error('stack underflow. ')
+    return
+  }
+  const ref = s.stack[s.stack.length - 1]
+  let value
+  if (ref instanceof Identifier) {
+    value = s.variables[ref.index]
+  } else if (ref instanceof Handle) {
+    value = s.api.handleDeref(s, ref)
+    if (s.HasError()) return
+  } else {
+    s.Error('Load can only read a reference. ')
+    return
+  }
+  s.stack.push(value)
 }
 
 function opPushNull(s) {

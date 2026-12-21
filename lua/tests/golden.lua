@@ -274,7 +274,7 @@ end
 -- ==================== 单行产物格式 ====================
 
 local function has_arg(op, custom)
-    if op > Opcode.Return then
+    if op > Opcode.Load then
         if custom == nil then return false end
         for _, info in pairs(custom.opcodes) do
             if info.opcode == op then return info.is_var_arg end
@@ -286,7 +286,8 @@ local function has_arg(op, custom)
     if op <= Opcode.GE then return false end
     if op <= Opcode.GoTo then return true end
     if op <= Opcode.ArgNum then return false end
-    return true
+    if op <= Opcode.Return then return true end
+    if op <= Opcode.Load then return false end
 end
 
 --- 「单行产物格式」（compiler-test-plan §2.3）。四份都不进库，只在测试里用。
@@ -301,7 +302,7 @@ function golden.dump_program(prog, custom)
         end
         local op = ops[i]
         i = i + 1
-        if op > Opcode.Return then
+        if op > Opcode.Load then
             local_parts[#local_parts + 1] = string.format("Opcode(%d)", op)
         else
             local_parts[#local_parts + 1] = opcode_mod.BUILTIN_NAMES[op + 1]
