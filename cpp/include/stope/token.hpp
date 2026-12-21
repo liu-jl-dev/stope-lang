@@ -57,7 +57,17 @@ enum class TokenType {
   Export,  // export
   Custom,  // 自定义指令
   Dot,     // . 取成员（a.m）
-};  // 共 49 个
+
+  // 复合赋值（OQ-14）。追加在末尾，不插在运算符中间重排存量编号——
+  // token 编号不进 golden（golden 用名字），插队只会平移后面所有编号。
+  AddAssign,  // +=
+  SubAssign,  // -=
+  MulAssign,  // *=
+  DivAssign,  // /=
+  ModAssign,  // %=
+  IDivAssign, // /i=
+  PowAssign,  // ^=
+};  // 共 56 个
 
 union NumberValue {
   long long integer;

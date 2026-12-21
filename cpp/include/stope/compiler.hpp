@@ -205,6 +205,7 @@ struct Compiler : public ASTVisitor {
   void onVisitIfStmt(AST::IfStmt* s) override;
   void onVisitWhileStmt(AST::WhileStmt* s) override;
   void onVisitAssignStmt(AST::AssignStmt* s) override;
+  void onVisitCompoundAssignStmt(AST::CompoundAssignStmt* s) override;
   void onVisitBreakStmt(AST::BreakStmt* s) override;
   void onVisitContinueStmt(AST::ContinueStmt* s) override;
   void onVisitDeferStmt(AST::DeferStmt* s) override;
@@ -261,6 +262,8 @@ struct Compiler : public ASTVisitor {
   // 二元运算符 → 指令。注意二元 `-` 是 Sub 而不是 Minus
   // （[偏离参考实现 1]：参考实现的 binop_inst_map 把 `-` 映成 Minus）。
   static Opcode binaryOpcode(TokenType op);
+  // 复合赋值 token → 复用的二元 opcode（OQ-14）。七个 token 一一对应。
+  static Opcode compoundAssignOpcode(TokenType op);
 };
 
 }  // namespace Stope

@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #ifdef _WIN32
@@ -448,6 +449,71 @@ static void runReadValueCases() {
         "V-41", "derefRValue leaves non-handle untouched", "non-handle changed");
 }
 
+// V-42：opLoad 的非破坏读取（OQ-14 核心）。Identifier 读槽、Handle 走
+// HandleDeref，两种情况下 ref 都必须原样留在栈上（这正是纯展开做不到的）。
+static void runLoadCases() {
+  using namespace Stope::BasicVM;
+  Allocator alloc;
+  State state;
+  state.alloc = &alloc;
+  API api;
+
+  // Identifier ref：读 variables[idx]，ref 保留。
+  state.variables.resize(2);
+  state.variables[1].type = Value::Type::Integer;
+  state.variables[1].data.integer = 41;
+  state.stack.clear();
+  Value ref;
+  ref.type = Value::Type::Identifier;
+  ref.data.index = 1;
+  state.stack.emplace_back();
+  state.stack.back() = std::move(ref);
+  API::opLoad(api, state);
+  check(state.stack.size() == 2 && !state.HasError(), "V-42",
+        "Load identifier: stack [ref, value]",
+        "size=" + std::to_string(state.stack.size()));
+  if (state.stack.size() == 2) {
+    check(state.stack[0].type == Value::Type::Identifier &&
+              state.stack[0].data.index == 1,
+          "V-42", "Load keeps identifier ref intact", "ref replaced");
+    check(state.stack[1].type == Value::Type::Integer &&
+              state.stack[1].data.integer == 41,
+          "V-42", "Load reads variable slot value", "wrong value");
+  }
+
+  // Handle ref：默认 HandleDeref 原样返回，ref 与读出的值都在栈上。
+  state.errors.clear();
+  state.stack.clear();
+  Value h;
+  h.type = Value::Type::Handle;
+  h.data.handle = 0x5678;
+  state.stack.emplace_back();
+  state.stack.back() = std::move(h);
+  API::opLoad(api, state);
+  check(state.stack.size() == 2 && !state.HasError(), "V-42",
+        "Load handle: stack [ref, value]",
+        "size=" + std::to_string(state.stack.size()));
+  if (state.stack.size() == 2) {
+    check(state.stack[0].type == Value::Type::Handle &&
+              state.stack[0].data.handle == 0x5678,
+          "V-42", "Load keeps handle ref intact", "handle replaced");
+  }
+
+  // 非引用：干净报错，栈不动。
+  state.errors.clear();
+  state.stack.clear();
+  Value bad;
+  bad.type = Value::Type::Integer;
+  bad.data.integer = 9;
+  state.stack.emplace_back();
+  state.stack.back() = std::move(bad);
+  API::opLoad(api, state);
+  check(state.HasError() && state.stack.size() == 1, "V-42",
+        "Load rejects non-reference, stack unchanged",
+        "size=" + std::to_string(state.stack.size()));
+  state.Clear();
+}
+
 void runVmTests() {
   runReturnCases();
   runAtCases();
@@ -457,6 +523,7 @@ void runVmTests() {
   runStepCases();
   runDeferCases();
   runReadValueCases();
+  runLoadCases();
 }
 
 }  // namespace Test

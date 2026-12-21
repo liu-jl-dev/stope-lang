@@ -84,6 +84,13 @@ inline const char* tokenName(TokenType t) {
     case TokenType::Export:   return "Export";
     case TokenType::Custom:   return "Custom";
     case TokenType::Dot:      return "Dot";
+    case TokenType::AddAssign: return "AddAssign";
+    case TokenType::SubAssign: return "SubAssign";
+    case TokenType::MulAssign: return "MulAssign";
+    case TokenType::DivAssign: return "DivAssign";
+    case TokenType::ModAssign: return "ModAssign";
+    case TokenType::IDivAssign: return "IDivAssign";
+    case TokenType::PowAssign: return "PowAssign";
   }
   return "?";
 }
@@ -215,6 +222,7 @@ inline const char* nodeName(AST::NodeType t) {
     case AST::NodeType::AtExpr:             return "AtExpr";
     case AST::NodeType::CustomOpcodeExpr:   return "CustomOpcodeExpr";
     case AST::NodeType::MemberExpr:         return "MemberExpr";
+    case AST::NodeType::CompoundAssignStmt: return "CompoundAssignStmt";
   }
   return "?";
 }
@@ -369,6 +377,11 @@ inline std::string shapeStmt(const AST::Stmt* s) {
     case NodeType::AssignStmt: {
       auto* a = static_cast<const AST::AssignStmt*>(s);
       return "Assign(" + shapeExpr(a->leftExpr.get()) + ", " + shapeExpr(a->rightExpr.get()) + ")";
+    }
+    case NodeType::CompoundAssignStmt: {
+      auto* c = static_cast<const AST::CompoundAssignStmt*>(s);
+      return "CompAssign(" + std::string(tokenName(c->op)) + ", " +
+             shapeExpr(c->leftExpr.get()) + ", " + shapeExpr(c->rightExpr.get()) + ")";
     }
     case NodeType::BreakStmt:    return "Break";
     case NodeType::ContinueStmt: return "Continue";

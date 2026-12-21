@@ -540,6 +540,40 @@ void Compiler::onVisitAssignStmt(AST::AssignStmt* s) {
   stackSize.dec(2);
 }
 
+void Compiler::onVisitCompoundAssignStmt(AST::CompoundAssignStmt* s) {
+  // OQ-14：左值只求值一次。降级为 ref + Load + rhs + Op + Assign：
+  //   Load 非破坏地读引用（[ref] → [ref, value]），ref 留在栈底供 Assign 写回。
+  // 与 onVisitAssignStmt 前半段同样的 ref 逻辑：裸标识符走 PushId，
+  // 其余（对象成员 / 宿主索引）走 Visit 压出 Handle。
+  if (s == nullptr || s->leftExpr == nullptr)
+    return;
+  if (s->leftExpr->type == AST::NodeType::IdentExpr) {
+    AST::IdentExpr& e = *static_cast<AST::IdentExpr*>(s->leftExpr.get());
+    BlockScope* host = deferOrderFloor >= 0 ? resolveAtSplice(e.ident)
+                                            : findIdentHost(e.ident);
+    int idx = 0;
+    if (host != nullptr) {
+      idx = host->idMap[e.ident];
+    } else {
+      declareExported(e.ident, varAlloc.newUniqueVar(e.ident),
+                      /*implicitExport=*/true);
+      idx = fileScope()->idMap[e.ident];
+    }
+    emitOp(Opcode::PushId);
+    emitIndex(idx);
+    stackSize.inc();
+  } else {
+    Visit(s->leftExpr.get());  // 宿主引用型左值：压出 Handle
+  }
+  emitOp(Opcode::Load);  // [ref] → [ref, old]
+  stackSize.inc();
+  Visit(s->rightExpr.get());                  // [ref, old, rhs]
+  emitOp(compoundAssignOpcode(s->op));        // [ref, old op rhs]，弹 2 压 1
+  stackSize.dec();                            // 二元运算净 -1
+  emitOp(Opcode::Assign);                     // []，AtTop(2)=ref 写回，弹 2
+  stackSize.dec(2);
+}
+
 void Compiler::onVisitBreakStmt(AST::BreakStmt* s) {
   // 找最内层 WhileScope。途中先撞到 defer 载荷边界 = 目标循环在载荷外：
   // 载荷在退出点才执行，break 从收尾代码里跳回主流程是灾难语义，禁。
@@ -871,6 +905,19 @@ Opcode Compiler::binaryOpcode(TokenType op) {
   if (op == TokenType::Pow)
     return Opcode::Pow;
   return Opcode::Pop;  // 到不了：parser 只会用上面这些 op 构造 BinaryOpExpr
+}
+
+Opcode Compiler::compoundAssignOpcode(TokenType op) {
+  switch (op) {
+    case TokenType::AddAssign: return Opcode::Add;
+    case TokenType::SubAssign: return Opcode::Sub;
+    case TokenType::MulAssign: return Opcode::Mul;
+    case TokenType::DivAssign: return Opcode::Div;
+    case TokenType::ModAssign: return Opcode::Mod;
+    case TokenType::IDivAssign: return Opcode::IDiv;
+    case TokenType::PowAssign: return Opcode::Pow;
+    default: return Opcode::Pop;  // 到不了：parser 只产出上述七个
+  }
 }
 
 }  // namespace Stope

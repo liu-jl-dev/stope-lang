@@ -238,7 +238,7 @@ struct Arguments {
 };
 
 // ==================== 指令名（错误信息用）====================
-constexpr int kOpCount = (int)Opcode::Return + 1;
+constexpr int kOpCount = (int)Opcode::Load + 1;
 inline std::string opcodeName(short op) {
   static const std::string kNames[kOpCount] = {
       "Assign",    "PushNull",   "PushFalse",  "PushTrue",  "PushInt",
@@ -247,7 +247,7 @@ inline std::string opcodeName(short op) {
       "Pow",       "Mul",        "Div",        "IDiv",      "Mod",
       "Add",       "Sub",        "EQ",         "NE",        "LT",
       "LE",        "GT",         "GE",         "If",        "GoTo",
-      "GetArg",    "ArgNum",     "Return",
+      "GetArg",    "ArgNum",     "Return",     "Load",
   };
   if (op >= 0 && op < kOpCount)
     return kNames[op];
@@ -398,6 +398,29 @@ struct API {
       return;
     Value::Move(*s.alloc, val, s.variables[vIndex]);
     s.PopN(2);
+  }
+  // OQ-14：非破坏地读一个引用。`[ref] → [ref, value]` —— ref 留在原处，
+  // 读出的值追加到栈顶。与 derefRValue 的区别是后者原地替换（ref 会丢失）。
+  // 错误时栈不动（与其它错误路径一致）。
+  static void opLoad(API& a, State& s) {
+    if (s.stack.empty()) {
+      s.Error("stack underflow. ");
+      return;
+    }
+    Value& ref = s.stack.back();
+    Value out;
+    if (ref.type == Value::Type::Identifier) {
+      Value::Copy(*s.alloc, s.variables[ref.data.index], out);
+    } else if (ref.type == Value::Type::Handle) {
+      a.HandleDeref(s, ref, out);
+      if (s.HasError())
+        return;
+    } else {
+      s.Error("Load can only read a reference. ");
+      return;
+    }
+    s.stack.emplace_back();
+    Value::Move(*s.alloc, out, s.stack.back());
   }
   static void opPushNull(API& a, State& s) { s.stack.emplace_back(); }
   static void opPushFalse(API& a, State& s) {
@@ -1120,7 +1143,7 @@ struct API {
       opAdd,       opSub,        opEQ,         opNE,        opLT,
       opLE,        opGT,         opGE,         opIf,        opGoTo,
 
-      opGetArg,    opArgNum,     opReturn,
+      opGetArg,    opArgNum,     opReturn,     opLoad,
   };
 };
 

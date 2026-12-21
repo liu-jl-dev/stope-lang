@@ -6,6 +6,23 @@
 
 namespace Stope {
 
+// 七个复合赋值 token → 是否命中（OQ-14）。放在这里供 parseExprOrAssignStmt 判定；
+// 运算符到 opcode 的映射在 Compiler::binaryOpcode，Parser 只记语法事实。
+static bool isCompoundAssignToken(TokenType t) {
+  switch (t) {
+    case TokenType::AddAssign:
+    case TokenType::SubAssign:
+    case TokenType::MulAssign:
+    case TokenType::DivAssign:
+    case TokenType::ModAssign:
+    case TokenType::IDivAssign:
+    case TokenType::PowAssign:
+      return true;
+    default:
+      return false;
+  }
+}
+
 Parser::Parser(Lexer& lexer, CustomOpcodeConfig* customOpcodeConfig) {
   Reset(lexer, customOpcodeConfig);
 }
@@ -361,6 +378,23 @@ AST::Stmt* Parser::parseExprOrAssignStmt(int depth) {
     nextToken();  // 到达 ;
     if (curToken().type != TokenType::Semi) {
       error(curToken().line, "expected \";\" at end of assign statement. ");
+    }
+    nextToken();
+  } else if (isCompoundAssignToken(curToken().type)) {
+    TokenType op = curToken().type;
+    nextToken();  // 跳过复合赋值运算符
+    // 中性节点：leftExpr 只存一份，Compiler 会 Visit 两次（一次取 ref、
+    // 一次经 Load 读值），不在这里复制子树——见 OQ-14 / compound-assign.md。
+    AST::CompoundAssignStmt* s = new AST::CompoundAssignStmt();
+    s->line = leftExpr->line;
+    s->op = op;
+    s->leftExpr.reset(leftExpr);
+    s->rightExpr.reset(parseExpr(OpPrecedence::Lowest, depth));
+    stmt = s;
+    nextToken();  // 到达 ;
+    if (curToken().type != TokenType::Semi) {
+      error(curToken().line,
+            "expected \";\" at end of compound assign statement. ");
     }
     nextToken();
   } else {

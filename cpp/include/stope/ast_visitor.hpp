@@ -32,6 +32,7 @@ struct ASTVisitor {
   static void visitIfStmt(ASTVisitor& visitor, AST::Node* n);
   static void visitWhileStmt(ASTVisitor& visitor, AST::Node* n);
   static void visitAssignStmt(ASTVisitor& visitor, AST::Node* n);
+  static void visitCompoundAssignStmt(ASTVisitor& visitor, AST::Node* n);
   static void visitBreakStmt(ASTVisitor& visitor, AST::Node* n);
   static void visitContinueStmt(ASTVisitor& visitor, AST::Node* n);
   static void visitDeferStmt(ASTVisitor& visitor, AST::Node* n);
@@ -92,6 +93,11 @@ struct ASTVisitor {
     Visit(&s->prog);
   }
   virtual void onVisitAssignStmt(AST::AssignStmt* s) {
+    Visit(s->leftExpr.get());
+    Visit(s->rightExpr.get());
+  }
+  // 默认只做普通遍历（左 → 右）；Compiler 覆写为一次求值的降级。
+  virtual void onVisitCompoundAssignStmt(AST::CompoundAssignStmt* s) {
     Visit(s->leftExpr.get());
     Visit(s->rightExpr.get());
   }

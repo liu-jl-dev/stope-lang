@@ -25,7 +25,7 @@ namespace Stope {
 // opcodes 是 short 混排序列，撞号以后编译器写出的仍是同一个 short，运行时与
 // 反汇编都看不出区别。Disasm 会把这种注册报成 warning。
 inline constexpr short kFirstCustomOpcode =
-    static_cast<short>(Opcode::Return) + 1;
+    static_cast<short>(Opcode::Load) + 1;
 
 namespace Debug {
 
@@ -39,7 +39,7 @@ inline constexpr const char* kBuiltinOpcodeNames[] = {
     "Pow",       "Mul",        "Div",        "IDiv",       "Mod",
     "Add",       "Sub",        "EQ",         "NE",         "LT",
     "LE",        "GT",         "GE",         "If",         "GoTo",
-    "GetArg",    "ArgNum",     "Return",
+    "GetArg",    "ArgNum",     "Return",     "Load",
 };
 // clang-format on
 inline constexpr int kBuiltinOpcodeCount = static_cast<int>(

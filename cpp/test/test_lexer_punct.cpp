@@ -70,6 +70,20 @@ void runPunctTests() {
     EXPECT_PARSED(r4, 0, u"a:b", "P-11-path");
     EXPECT_PARSED(r4, 5, u"b:c", "P-11-path");
   }
+  {  // P-12 复合赋值七种（OQ-14）：六种双字符 + /i= 三字符
+    auto r = lexAll(u"+= -= *= /= %= /i= ^=");
+    EXPECT_SEQ(r,
+               "AddAssign SubAssign MulAssign DivAssign ModAssign IDivAssign "
+               "PowAssign Eof",
+               "P-12");
+    EXPECT_COUNT(r, 8, "P-12-count");
+  }
+  {  // P-13 /i= 必须紧贴；/i = 与 /i 保持现状；=== 仍按 = = 切
+    auto r = lexAll(u"/i = /i /=");
+    EXPECT_SEQ(r, "Div Ident Assign Div Ident DivAssign Eof", "P-13");
+    auto r2 = lexAll(u"=== ");
+    EXPECT_SEQ(r2, "EQ Assign Eof", "P-13-eq");
+  }
 }
 
 }  // namespace Test

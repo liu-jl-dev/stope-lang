@@ -70,6 +70,7 @@ static const char* opName(short v) {
     case 30: return "GetArg";
     case 31: return "ArgNum";
     case 32: return "Return";
+    case 33: return "Load";
   }
   return "?";
 }
@@ -89,7 +90,7 @@ static std::string dumpLine(const Program& p) {
     short op = p.opcodes[i];
     ++i;
     bool hasParam;
-    if (op > 32) {
+    if (op > 33) {
       s += "Opcode(" + std::to_string(op) + ")";
       hasParam = false;
       for (auto& kv : g_cfg->opcodes) {
@@ -103,8 +104,9 @@ static std::string dumpLine(const Program& p) {
     else if (op <= 27) hasParam = false;
     else if (op <= 29) hasParam = true;
     else if (op <= 31) hasParam = false;
-    else hasParam = true;
-    if (op <= 32) s += opName(op);
+    else if (op <= 32) hasParam = true;   // Return 带返回值个数
+    else hasParam = false;                // 33 Load 不带操作数
+    if (op <= 33) s += opName(op);
     if (hasParam && i < p.opcodes.size()) {
       s += "(" + std::to_string(p.opcodes[i]) + ")";
       ++i;

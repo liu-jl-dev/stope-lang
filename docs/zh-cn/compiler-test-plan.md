@@ -62,7 +62,7 @@
 > （GDScript 参考实现里的 `int_consts:ConstantManager` 是 Reference 对象，照抄成成员 + 赋值在
 > 其它语言里就变成了真拷贝。）
 
-### 2.2 指令表（33 条，编号必须两侧一致）
+### 2.2 指令表（编号必须两侧一致）
 
 ```
 0  Assign      1  PushNull    2  PushFalse   3  PushTrue    4  PushInt
@@ -71,8 +71,12 @@
 15 Pow         16 Mul         17 Div         18 IDiv        19 Mod
 20 Add         21 Sub         22 EQ          23 NE          24 LT
 25 LE          26 GT          27 GE          28 If          29 GoTo
-30 GetArg      31 ArgNum      32 Return
+30 GetArg      31 ArgNum      32 Return      33 Load
 ```
+
+编号 33 `Load`（`[ref] → [ref, value]`，OQ-14 复合赋值）**目前仅 C++ 实现**，
+其余九份尚无、产物里不会出现 33。待九份落地后此表才成为全员契约；在此之前
+跨实现 golden 不含复合赋值用例，各实现本地单测守门。
 
 **带操作数的**（其余无操作数）：
 
@@ -82,7 +86,7 @@
 | `Call` / `At` | **实参个数**（不含 callee / container） |
 | `If` / `GoTo` | 跳转目标 = **opcodes 的槽位索引**（不是字节偏移） |
 | `Return` | 返回值个数 |
-| 自定义指令 | 值 **> Return（32）**；变长参数时多带一个「实参个数」 |
+| 自定义指令 | 值 **> 最后一条内置指令**；C++ 为 > `Load`（33）即 34 起，其余九份仍 > `Return`（32）即 33 起。变长参数时多带一个「实参个数」 |
 
 > **`PushId` vs `PushValue`**（2026-10-22 引入）：`PushId` 压的是**变量槽位本身**
 > （左值），只有 `let` 的目标和「等号左侧恰好是裸标识符」的赋值目标才会用它；

@@ -189,7 +189,7 @@ inline int vmInstCount(const Program& p) {
     ++n;
     ++k;
     // 自定义指令（> 32）本组用例不涉及；内置的判据与 debug.hpp 同源
-    if (op >= 0 && op <= static_cast<short>(Opcode::Return) &&
+    if (op >= 0 && op <= static_cast<short>(Opcode::Load) &&
         OpcodeHasArg(static_cast<Opcode>(op)))
       ++k;
   }

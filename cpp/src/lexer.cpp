@@ -67,23 +67,58 @@ void Lexer::NextToken(Token& token, const CustomOpcodeConfig* custom ) {
       input.remove_prefix(1);
     }
   } else if (input[0] == u'+') {
-    token.type = TokenType::Add;
-    input.remove_prefix(1);
+    if (test(u"+=")) {
+      token.type = TokenType::AddAssign;
+      input.remove_prefix(2);
+    } else {
+      token.type = TokenType::Add;
+      input.remove_prefix(1);
+    }
   } else if (input[0] == u'-') {
-    token.type = TokenType::Sub;
-    input.remove_prefix(1);
+    if (test(u"-=")) {
+      token.type = TokenType::SubAssign;
+      input.remove_prefix(2);
+    } else {
+      token.type = TokenType::Sub;
+      input.remove_prefix(1);
+    }
   } else if (input[0] == u'*') {
-    token.type = TokenType::Mul;
-    input.remove_prefix(1);
+    if (test(u"*=")) {
+      token.type = TokenType::MulAssign;
+      input.remove_prefix(2);
+    } else {
+      token.type = TokenType::Mul;
+      input.remove_prefix(1);
+    }
   } else if (input[0] == u'/') {
-    token.type = TokenType::Div;
-    input.remove_prefix(1);
+    // 顺序：/i=（三字符，先判）→ /=（双字符）→ /。
+    // 注释 // 已在 skipWs() 里处理，走不到这里。
+    if (test(u"/i=")) {
+      token.type = TokenType::IDivAssign;
+      input.remove_prefix(3);
+    } else if (test(u"/=")) {
+      token.type = TokenType::DivAssign;
+      input.remove_prefix(2);
+    } else {
+      token.type = TokenType::Div;
+      input.remove_prefix(1);
+    }
   } else if (input[0] == u'%') {
-    token.type = TokenType::Mod;
-    input.remove_prefix(1);
+    if (test(u"%=")) {
+      token.type = TokenType::ModAssign;
+      input.remove_prefix(2);
+    } else {
+      token.type = TokenType::Mod;
+      input.remove_prefix(1);
+    }
   } else if (input[0] == u'^') {
-    token.type = TokenType::Pow;
-    input.remove_prefix(1);
+    if (test(u"^=")) {
+      token.type = TokenType::PowAssign;
+      input.remove_prefix(2);
+    } else {
+      token.type = TokenType::Pow;
+      input.remove_prefix(1);
+    }
   } else if (input[0] == u'!') {
     if (test(u"!=")) {
       token.type = TokenType::NE;

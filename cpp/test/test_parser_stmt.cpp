@@ -368,6 +368,30 @@ void runStmtTests() {
     EXPECT_PSTMT_SHAPE(r, 0, "Block{Defer(null)}", "S-50");
     EXPECT_PERR_HAS(r, "expected statement after \"defer\". ", "S-50");
   }
+  {  // S-51 七种复合赋值都产中性 CompoundAssignStmt（OQ-14）
+    auto r = parseAll(u"a += 1; a -= 1; a *= 1; a /= 1; a %= 1; a /i= 1; a ^= 1;");
+    EXPECT_PSTMTS(r, 7, "S-51");
+    EXPECT_PSTMT_SHAPE(r, 0, "CompAssign(AddAssign, Ident(a), Int(1))", "S-51");
+    EXPECT_PSTMT_SHAPE(r, 1, "CompAssign(SubAssign, Ident(a), Int(1))", "S-51");
+    EXPECT_PSTMT_SHAPE(r, 2, "CompAssign(MulAssign, Ident(a), Int(1))", "S-51");
+    EXPECT_PSTMT_SHAPE(r, 3, "CompAssign(DivAssign, Ident(a), Int(1))", "S-51");
+    EXPECT_PSTMT_SHAPE(r, 4, "CompAssign(ModAssign, Ident(a), Int(1))", "S-51");
+    EXPECT_PSTMT_SHAPE(r, 5, "CompAssign(IDivAssign, Ident(a), Int(1))", "S-51");
+    EXPECT_PSTMT_SHAPE(r, 6, "CompAssign(PowAssign, Ident(a), Int(1))", "S-51");
+    EXPECT_PERR_COUNT(r, 0, "S-51");
+  }
+  {  // S-52 复合赋值左值可为表达式，右侧按最低优先级吞整个表达式
+    auto r = parseAll(u"a[0] += 1 + 2;");
+    // 右侧 1 + 2 被 parser 的常量折叠收成 Int(3)（test_compiler 才关折叠）。
+    EXPECT_PSTMT_SHAPE(r, 0,
+                       "CompAssign(AddAssign, At(Ident(a); Int(0)), Int(3))",
+                       "S-52");
+    EXPECT_PERR_COUNT(r, 0, "S-52");
+  }
+  {  // S-53 复合赋值缺分号报错，且不链式
+    auto r = parseAll(u"a += 1 b;");
+    EXPECT_PERR_HAS(r, "expected \";\" at end of compound assign statement. ", "S-53");
+  }
 }
 
 }  // namespace Test

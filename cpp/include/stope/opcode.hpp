@@ -41,7 +41,11 @@ enum class Opcode : unsigned short {
   GetArg,  // 30
   ArgNum,  // 31
   Return,  // 32
-};  // 共 33 个
+
+  // OQ-14：非破坏地读一个引用，`[ref] → [ref, value]`。复合赋值用它实现
+  // 左值一次求值。追加末尾（编号 33），不重排存量——编号由标准钉死。
+  Load,    // 33
+};  // 共 34 个
 
 struct CustomOpcode {
   short opcode;

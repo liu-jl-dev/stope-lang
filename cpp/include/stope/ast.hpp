@@ -42,6 +42,8 @@ enum class NodeType {
   AtExpr,
   CustomOpcodeExpr,
   MemberExpr,
+  CompoundAssignStmt,  // OQ-14：复合赋值语句（中性节点，降级在 Compiler）。
+                       // 追加末尾不动存量编号（MemberExpr 仍是 29）。
 };
 
 struct Node {
@@ -121,6 +123,15 @@ struct AssignStmt : Stmt {
   std::unique_ptr<Expr> leftExpr;
   std::unique_ptr<Expr> rightExpr;
   AssignStmt() { type = NodeType::AssignStmt; }
+};
+// compound_assign_stmt : expr ("+=" | "-=" | ... | "/i=" | "^=") expr ";"
+// 中性节点（OQ-14）：只记运算符与两侧子树，不复制左值；降级在 Compiler。
+// op 取七个复合赋值 TokenType 之一（AddAssign ... PowAssign）。
+struct CompoundAssignStmt : Stmt {
+  TokenType op = TokenType::AddAssign;
+  std::unique_ptr<Expr> leftExpr;
+  std::unique_ptr<Expr> rightExpr;
+  CompoundAssignStmt() { type = NodeType::CompoundAssignStmt; }
 };
 // break_stmt : "break" ";"
 struct BreakStmt : Stmt {

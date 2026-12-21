@@ -94,6 +94,8 @@ inline const char* opName(short raw) {
       return "ArgNum";
     case Opcode::Return:
       return "Return";
+    case Opcode::Load:
+      return "Load";
   }
   static char buf[24];
   snprintf(buf, sizeof(buf), "Custom%d", raw);
@@ -105,7 +107,7 @@ inline const char* opName(short raw) {
 // 分支里（曾把 Custom100 后面跟的 Pop 当成操作数吃掉）。自定义指令是否带操作数由
 // customHasParam 单独判断。
 inline bool opHasParam(short raw) {
-  if (raw > static_cast<short>(Opcode::Return))
+  if (raw > static_cast<short>(Opcode::Load))
     return false;
   if (raw <= static_cast<short>(Opcode::PushTrue))
     return false;
@@ -117,7 +119,9 @@ inline bool opHasParam(short raw) {
     return true;
   if (raw <= static_cast<short>(Opcode::ArgNum))
     return false;
-  return true;  // Return
+  if (raw == static_cast<short>(Opcode::Return))
+    return true;
+  return false;  // Load（33）不带操作数
 }
 
 // 自定义指令是否变长参数（决定了它后面是否跟一个参数个数）
@@ -131,7 +135,7 @@ inline bool customIsVarArg(short raw, const CustomOpcodeConfig* cfg) {
 }
 
 inline bool customHasParam(short raw, const CustomOpcodeConfig* cfg) {
-  return raw > static_cast<short>(Opcode::Return) && customIsVarArg(raw, cfg);
+  return raw > static_cast<short>(Opcode::Load) && customIsVarArg(raw, cfg);
 }
 
 // 把指令流序列化成 "PushInt(0) Pop" 这样的串
@@ -141,7 +145,7 @@ inline std::string dumpCode(const Program& p, const CustomOpcodeConfig* cfg) {
     short raw = p.opcodes[i];
     if (i)
       d += " ";
-    if (raw >= 0 && raw <= static_cast<short>(Opcode::Return))
+    if (raw >= 0 && raw <= static_cast<short>(Opcode::Load))
       g_seenOpcodes.insert(raw);
     d += opName(raw);
     if (opHasParam(raw) || customHasParam(raw, cfg)) {
@@ -903,6 +907,99 @@ void runMemberSugarTests() {
   }
 }
 
+// 用默认配置编译，返回完整产物串（OQ-14 复合赋值测试用）。
+inline std::string compilePlain(std::u16string src, bool& ok,
+                                std::vector<std::string>& errs,
+                                int& stackSize) {
+  auto holder = std::make_shared<std::u16string>(std::move(src));
+  Lexer lx(*holder);
+  Parser p(lx);
+  p.constFolding = false;
+  AST::Prog prog;
+  p.ParseProgram(prog);
+  Compiler c;
+  Program out;
+  ok = p.errors.empty() && c.Compile(prog, out) == Result::Success;
+  errs = c.errors;
+  stackSize = out.requiredStackSize;
+  return dumpProgramFull(out);
+}
+
+// C-82…C-85 复合赋值（OQ-14）。
+// 核心契约：a op= b 与手写 a = a op b 的产物只差一条 Load、左值只求值一次。
+void runCompoundAssignTests() {
+  // C-82 七种运算符逐一：compound 产物 = 手写展开产物插入一条 Load。
+  const std::u16string ops[] = {u"+=", u"-=", u"*=", u"/=", u"%=", u"/i=", u"^="};
+  const std::u16string binops[] = {u"+", u"-", u"*", u"/", u"%", u"idiv", u"^"};
+  for (int i = 0; i < 7; ++i) {
+    std::u16string comp = u"a " + ops[i] + u" b;";
+    std::u16string hand = u"a = a " + binops[i] + u" b;";
+    bool ok1 = false, ok2 = false;
+    std::vector<std::string> e1, e2;
+    int s1 = 0, s2 = 0;
+    std::string d1 = compilePlain(comp, ok1, e1, s1);
+    std::string dh = compilePlain(hand, ok2, e2, s2);
+    char id[16];
+    snprintf(id, sizeof(id), "C-82-%d", i + 1);
+    check(ok1 && ok2, id, "both compiled", d1 + " || " + dh);
+    if (!ok1 || !ok2)
+      continue;
+    // 手工构造「插入 Load 后」的期望：手写串里第一段是 PushId(0) PushValue(0)，
+    // compound 应是 PushId(0) Load PushValue(0)。用字符串替换做精确对拍。
+    std::string expect = dh;
+    const std::string from = "PushId(0) PushValue(0)";
+    const std::string to = "PushId(0) Load";
+    size_t pos = expect.find(from);
+    bool found = pos != std::string::npos;
+    if (found)
+      expect.replace(pos, from.size(), to);
+    check(found && d1 == expect, id, "compound ≡ hand + one Load",
+          "got=[" + d1 + "] expect=[" + expect + "]");
+    check(s1 == s2, id, "stack size matches hand",
+          "compound=" + std::to_string(s1) + " hand=" + std::to_string(s2));
+  }
+
+  // C-83 左值只求值一次：含调用的左值，compound 只出现一次调用而手写展开两次。
+  {
+    bool ok1 = false, ok2 = false;
+    std::vector<std::string> e1, e2;
+    int s1 = 0, s2 = 0;
+    std::string d1 = compilePlain(u"f().m += b;", ok1, e1, s1);
+    std::string dh = compilePlain(u"f().m = f().m + b;", ok2, e2, s2);
+    check(ok1 && ok2, "C-83", "both compiled", d1 + " || " + dh);
+    if (ok1 && ok2) {
+      auto countCall = [](const std::string& s) {
+        int n = 0;
+        size_t p = 0;
+        while ((p = s.find("Call(", p)) != std::string::npos) { ++n; p += 5; }
+        return n;
+      };
+      check(countCall(d1) == 1 && countCall(dh) == 2, "C-83",
+            "lvalue evaluated once (1 Call) vs hand (2 Calls)",
+            "compound=" + std::to_string(countCall(d1)) +
+                " hand=" + std::to_string(countCall(dh)));
+    }
+  }
+
+  // C-84 原生容器元素做左值：语法通过，Load 运行期才报错（Parser 不做左值检查）。
+  {
+    bool ok = false;
+    std::vector<std::string> e;
+    int ss = 0;
+    std::string d = compilePlain(u"s[0] += 1;", ok, e, ss);
+    check(ok, "C-84", "compiles (no parser lvalue check)", d);
+  }
+
+  // C-85 Load 覆盖（保证 opcode 覆盖 34/34）：上面 C-82 已产生 Load，这里再显式断言。
+  {
+    bool ok = false;
+    std::vector<std::string> e;
+    int ss = 0;
+    std::string d = compilePlain(u"a += b;", ok, e, ss);
+    check(d.find("Load") != std::string::npos, "C-85", "Load emitted", d);
+  }
+}
+
 }  // namespace Test
 }  // namespace Stope
 
@@ -918,8 +1015,9 @@ int main() {
   printf("=== stope compiler tests ===\n");
   runCompilerTests();
   runMemberSugarTests();
+  runCompoundAssignTests();
 
-  const int totalTypes = 33;  // opcode.hpp 里的 Opcode 总数
+  const int totalTypes = 34;  // opcode.hpp 里的 Opcode 总数（含 OQ-14 的 Load）
   printf("\n== Opcode 覆盖: %zu/%d", g_seenOpcodes.size(), totalTypes);
   if (g_seenOpcodes.size() < static_cast<size_t>(totalTypes)) {
     printf("  缺失:");
