@@ -41,6 +41,20 @@ function MemberAccessConfig.new()
     }, MemberAccessConfig)
 end
 
+-- OQ-13：for-in 前缀配置，与 MemberAccessConfig 同构。
+local IteratorConfig = {}
+IteratorConfig.__index = IteratorConfig
+
+function IteratorConfig.new()
+    return setmetatable({ prefix = "__iter:" }, IteratorConfig)
+end
+
+local function copy_iterator(cfg)
+    local out = IteratorConfig.new()
+    if cfg ~= nil then out.prefix = cfg.prefix end
+    return out
+end
+
 local function copy_member_access(cfg)
     local out = MemberAccessConfig.new()
     if cfg ~= nil then
@@ -61,11 +75,12 @@ local function const_cond_truth(e)
 end
 
 --- 尾部可选参数 member_access：nil 时用默认 Subscript / "__obj:at:"。
-function Compiler.new(custom, member_access)
+function Compiler.new(custom, member_access, iterator)
     local self = setmetatable({}, MT)
     self.prog = nil
     self.custom_opcodes = custom -- 可空，只读
     self.member_access = copy_member_access(member_access)
+    self.iterator = copy_iterator(iterator)
     self.errors = {}
     self.var_alloc = nil
     self.stack_size_mgr = nil
@@ -86,15 +101,20 @@ function Compiler.new(custom, member_access)
     return self
 end
 
-function Compiler:reset(custom, member_access)
+function Compiler:reset(custom, member_access, iterator)
     self.errors = {}
     self.custom_opcodes = custom
     self.member_access = copy_member_access(member_access)
+    self.iterator = copy_iterator(iterator)
 end
 
 -- 成员函数式设置：配置入口不随新配置项增长。
 function Compiler:set_member_access(member_access)
     self.member_access = copy_member_access(member_access)
+end
+
+function Compiler:set_iterator_config(iterator)
+    self.iterator = copy_iterator(iterator)
 end
 
 function Compiler:set_custom_opcodes(custom)
@@ -217,6 +237,7 @@ local VISIT_MAP = {
     [NT.WhileStmt] = "visit_while_stmt",
     [NT.AssignStmt] = "visit_assign_stmt",
     [NT.CompoundAssignStmt] = "visit_compound_assign_stmt",
+    [NT.ForStmt] = "visit_for_stmt",
     [NT.BreakStmt] = "visit_break_stmt",
     [NT.ContinueStmt] = "visit_continue_stmt",
     [NT.DeferStmt] = "visit_defer_stmt",
@@ -448,6 +469,10 @@ function Compiler:visit_return_stmt(s)
         local sc = self.scope_stack[i]
         if scope_context.is_block_scope(sc) then
             self:splice_defers(sc)
+        elseif sc.type == "while" then
+            for _, op in ipairs(sc.exit_cleanup) do
+                self.prog.opcodes[#self.prog.opcodes + 1] = op
+            end
         end
     end
     for _, e in ipairs(s.exprs) do
@@ -618,6 +643,9 @@ function Compiler:visit_while_stmt(s)
     for _, pos in ipairs(ws.break_indices) do
         self:patch_index(pos, self:code_size())
     end
+    for _, pos in ipairs(ws.continue_indices) do
+        self:patch_index(pos, ws.start_index)
+    end
     -- 条件可省。无条件时必须跳过回填，否则会把第 0 条指令改成跳转目标
     if case_goto_end_pos >= 0 then
         self:patch_index(case_goto_end_pos, self:code_size())
@@ -626,6 +654,130 @@ function Compiler:visit_while_stmt(s)
     -- break 的真死循环才永不退出。
     self.stmt_terminates = (s.cond == nil or (cond_const and truth)) and not body_saw_break
     self:pop_scope()
+end
+
+-- ==================== OQ-13：for 语句降级 ====================
+function Compiler:ensure_implicit_export(name)
+    local fs = self:file_scope()
+    if fs.id_map[name] ~= nil then return fs.id_map[name] end
+    local idx = self.var_alloc:new_unique_var(name)
+    self:declare_exported(name, idx, true)
+    return idx
+end
+
+function Compiler:emit_pushed_slot(idx)
+    self:emit_op(Opcode.PushValue)
+    self:emit_index(idx)
+    self.stack_size_mgr:inc()
+end
+
+function Compiler:emit_host_call(callee, args)
+    self:emit_pushed_slot(callee)
+    for _, arg in ipairs(args) do self:emit_pushed_slot(arg) end
+    self:emit_op(Opcode.Call)
+    self:emit_index(#args)
+    self.stack_size_mgr:dec(#args)
+end
+
+local function make_cleanup_ops(callee, iter_idx)
+    return {
+        Opcode.PushValue, callee,
+        Opcode.PushValue, iter_idx,
+        Opcode.Call, 1,
+        Opcode.Pop,
+    }
+end
+
+function Compiler:visit_for_stmt(s)
+    local ws = self:push_while_scope()
+    local wrapper = self:push_block_scope()
+    local iter_idx = -1
+    local slots = {}
+    if s.kind == ast.ForKind.In then
+        local p = self.iterator.prefix
+        for _, tail in ipairs({ "create", "at_end", "value", "next", "delete" }) do
+            slots[tail] = self:ensure_implicit_export(p .. tail)
+        end
+        iter_idx = self.var_alloc:new_var() -- 内部槽，不进 id_map
+        self:emit_op(Opcode.PushId); self:emit_index(iter_idx); self.stack_size_mgr:inc()
+        self:emit_host_call(slots.create, {})
+        self:emit_op(Opcode.Assign); self.stack_size_mgr:dec(2)
+        ws.exit_cleanup = make_cleanup_ops(slots.delete, iter_idx)
+    elseif s.init ~= nil then
+        self:visit(s.init)
+    end
+
+    ws.start_index = self:code_size()
+    local cond_pos = -1
+    if s.kind == ast.ForKind.In then
+        self:emit_host_call(slots.at_end, { iter_idx })
+        self:emit_op(Opcode.Not) -- at_end 真 = 耗尽；If 是假才跳
+        self:emit_op(Opcode.If); self.stack_size_mgr:dec()
+        cond_pos = self:emit_placeholder()
+    elseif s.cond ~= nil then
+        self:visit(s.cond)
+        self:emit_op(Opcode.If); self.stack_size_mgr:dec()
+        cond_pos = self:emit_placeholder()
+    end
+
+    local saved_saw_break = self.saw_break
+    self.saw_break = false
+    if s.kind == ast.ForKind.In then
+        local bs = self:push_block_scope()
+        local var_idx = self.var_alloc:new_var()
+        if bs.id_map[s.ident] ~= nil then
+            self:error(s.line, string.format("duplicate declaration of '%s'. ", s.ident))
+            self.var_alloc:free_var(var_idx)
+            var_idx = -1
+        else
+            self:declare_local(bs, s.ident, var_idx)
+            self:emit_op(Opcode.PushId); self:emit_index(var_idx); self.stack_size_mgr:inc()
+            self:emit_host_call(slots.value, { iter_idx })
+            self:emit_op(Opcode.Assign); self.stack_size_mgr:dec(2)
+        end
+        self:visit(s.prog)
+        if not self.stmt_terminates then self:splice_defers(bs) end
+        bs.defers = {}
+        local freed = {}
+        for _, idx in pairs(bs.id_map) do freed[#freed + 1] = idx end
+        self:pop_scope()
+        for _, idx in ipairs(freed) do self.var_alloc:free_var(idx) end
+    else
+        self:visit_body_as_block(s.prog)
+    end
+    local body_term = self.stmt_terminates
+    local body_saw_break = self.saw_break
+    self.saw_break = saved_saw_break
+
+    local emit_step = not body_term or #ws.continue_indices > 0
+    local step_start = self:code_size()
+    if emit_step then
+        if s.kind == ast.ForKind.In then
+            self:emit_host_call(slots.next, { iter_idx })
+            self:emit_op(Opcode.Pop); self.stack_size_mgr:dec()
+        elseif s.step ~= nil then
+            self:visit(s.step)
+        end
+        self:emit_op(Opcode.GoTo); self:emit_index(ws.start_index)
+    end
+    for _, pos in ipairs(ws.continue_indices) do
+        self:patch_index(pos, emit_step and step_start or ws.start_index)
+    end
+
+    local loop_end = self:code_size()
+    for _, op in ipairs(ws.exit_cleanup) do
+        self.prog.opcodes[#self.prog.opcodes + 1] = op
+    end
+    for _, pos in ipairs(ws.break_indices) do self:patch_index(pos, loop_end) end
+    if cond_pos >= 0 then self:patch_index(cond_pos, loop_end) end
+
+    self.stmt_terminates = s.kind == ast.ForKind.Classic and s.cond == nil and not body_saw_break
+    local freed = {}
+    for _, idx in pairs(wrapper.id_map) do freed[#freed + 1] = idx end
+    self:pop_scope() -- wrapper
+    for _, idx in ipairs(freed) do self.var_alloc:free_var(idx) end
+    if iter_idx >= 0 then self.var_alloc:free_var(iter_idx) end
+    self:pop_scope() -- WhileScope
 end
 
 function Compiler:visit_assign_stmt(s)
@@ -716,7 +868,8 @@ function Compiler:visit_continue_stmt(s)
         end
     end
     self:emit_op(Opcode.GoTo)
-    self:emit_index(self.scope_stack[wi].start_index)
+    local ws = self.scope_stack[wi]
+    ws.continue_indices[#ws.continue_indices + 1] = self:emit_placeholder()
     self.stmt_terminates = true
 end
 
@@ -1011,5 +1164,6 @@ function binary_opcode(op)
 end
 
 Compiler.MemberAccessConfig = MemberAccessConfig
+Compiler.IteratorConfig = IteratorConfig
 
 return Compiler

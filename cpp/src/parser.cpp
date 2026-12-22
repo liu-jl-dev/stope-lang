@@ -82,6 +82,8 @@ AST::Stmt* Parser::parseStmtDispatch(int depth) {
     stmt = parseIfStmt(depth);
   } else if (curToken().type == TokenType::While) {  // while
     stmt = parseWhileStmt(depth);
+  } else if (curToken().type == TokenType::For) {  // for
+    stmt = parseForStmt(depth);
   } else if (curToken().type == TokenType::Break) {  // break
     stmt = parseBreakStmt(depth);
   } else if (curToken().type == TokenType::Continue) {  // continue
@@ -332,6 +334,88 @@ AST::WhileStmt* Parser::parseWhileStmt(int depth) {
   return stmt;
 }
 
+AST::Stmt* Parser::parseForStmt(int depth) {
+  if (aborted)
+    return nullptr;
+  AST::ForStmt* stmt = new AST::ForStmt();
+  stmt->line = curToken().line;
+  nextToken();  // 跳过 for
+  bool threePart = false;
+
+  if (curToken().type == TokenType::Ident &&
+      peekToken().type == TokenType::In) {  // for ident in expr { }
+    stmt->kind = AST::ForKind::In;
+    stmt->ident = curToken().parsed;
+    nextToken();  // 到 in
+    nextToken();  // 到 expr 起点
+    stmt->expr.reset(parseExpr(OpPrecedence::Lowest, depth));
+    nextToken();  // 到 {
+  } else {
+    stmt->kind = AST::ForKind::Classic;
+    if (curToken().type == TokenType::LBrace) {  // for { }
+      // 条件留空，等同 while { }
+    } else if (curToken().type == TokenType::Let) {
+      stmt->init.reset(parseLetStmt(depth));
+      // parseLetStmt 的赋值分支停在 `;`（无赋值分支才吃掉），for 统一吞掉。
+      if (curToken().type == TokenType::Semi)
+        nextToken();
+      threePart = true;
+    } else if (curToken().type == TokenType::Semi) {  // for ; ...
+      nextToken();  // 吃掉 init 的空位
+      threePart = true;
+    } else {
+      AST::Expr* first = parseExpr(OpPrecedence::Lowest, depth);
+      if (first == nullptr) {
+        delete stmt;
+        return nullptr;
+      }
+      nextToken();  // 到分隔符
+      if (curToken().type == TokenType::Semi) {  // for init; ...
+        AST::ExprStmt* init = new AST::ExprStmt();
+        init->line = first->line;
+        init->expr.reset(first);
+        stmt->init.reset(init);
+        nextToken();  // 吃掉 ;
+        threePart = true;
+      } else {  // for expr { } —— while 的语法别名
+        stmt->cond.reset(first);
+      }
+    }
+    if (threePart) {
+      if (curToken().type != TokenType::Semi)
+        stmt->cond.reset(parseExpr(OpPrecedence::Lowest, depth));
+      nextToken();  // 到第二个 ; 或 {
+      if (curToken().type == TokenType::Semi)
+        nextToken();  // 吃掉第二个 ;，到 step
+      if (curToken().type != TokenType::LBrace)
+        stmt->step.reset(parseExprOrAssignStmt(depth, false));
+    }
+  }
+
+  if (curToken().type != TokenType::LBrace) {
+    error(curToken().line, "expected \"{\" in for statement. ");
+    return stmt;
+  }
+  nextToken();  // 跳过 {
+  parseProg(stmt->prog, false, depth + 1);
+  if (curToken().type != TokenType::RBrace) {
+    error(curToken().line, "expected \"}\" at end of for statement. ");
+    return stmt;
+  }
+  nextToken();
+  if (!threePart && stmt->kind == AST::ForKind::Classic) {
+    // `for { }` / `for expr { }` 是 while 的语法别名：Parser 层直接折叠，
+    // Compiler 与 golden 的 AST 形状都不引入新节点。
+    AST::WhileStmt* whileStmt = new AST::WhileStmt();
+    whileStmt->line = stmt->line;
+    whileStmt->cond = std::move(stmt->cond);
+    whileStmt->prog = std::move(stmt->prog);
+    delete stmt;
+    return whileStmt;
+  }
+  return stmt;
+}
+
 AST::BreakStmt* Parser::parseBreakStmt(int /*depth*/) {
   AST::BreakStmt* stmt = new AST::BreakStmt();
   stmt->line = curToken().line;
@@ -357,13 +441,20 @@ AST::ContinueStmt* Parser::parseContinueStmt(int /*depth*/) {
 }
 
 AST::Stmt* Parser::parseExprOrAssignStmt(int depth) {
+  return parseExprOrAssignStmt(depth, true);
+}
+
+// expectSemi=false 供 for 的 step 用：三段式 step 后面直接是 `{`，
+// 没有分号；其余语句仍需吃掉分号（保持既有错误行为不变）。
+AST::Stmt* Parser::parseExprOrAssignStmt(int depth, bool expectSemi) {
   AST::Stmt* stmt;
   AST::Expr* leftExpr = parseExpr(OpPrecedence::Lowest, depth);
   if (leftExpr == nullptr)
     return nullptr;  // 超限中止：下面要读 leftExpr->line
-  nextToken();       // 到达 = 或 ;
+  nextToken();       // 到达 = / 复合赋值 / 分隔符
   if (curToken().type == TokenType::Semi) {
-    nextToken();  // 跳过 ;
+    if (expectSemi)
+      nextToken();  // 跳过 ;
     AST::ExprStmt* s = new AST::ExprStmt();
     s->expr.reset(leftExpr);
     s->line = leftExpr->line;
@@ -375,11 +466,13 @@ AST::Stmt* Parser::parseExprOrAssignStmt(int depth) {
     s->leftExpr.reset(leftExpr);
     s->rightExpr.reset(parseExpr(OpPrecedence::Lowest, depth));
     stmt = s;
-    nextToken();  // 到达 ;
-    if (curToken().type != TokenType::Semi) {
-      error(curToken().line, "expected \";\" at end of assign statement. ");
+    nextToken();  // 到达 ; 或 {
+    if (expectSemi) {
+      if (curToken().type != TokenType::Semi) {
+        error(curToken().line, "expected \";\" at end of assign statement. ");
+      }
+      nextToken();
     }
-    nextToken();
   } else if (isCompoundAssignToken(curToken().type)) {
     TokenType op = curToken().type;
     nextToken();  // 跳过复合赋值运算符
@@ -391,16 +484,24 @@ AST::Stmt* Parser::parseExprOrAssignStmt(int depth) {
     s->leftExpr.reset(leftExpr);
     s->rightExpr.reset(parseExpr(OpPrecedence::Lowest, depth));
     stmt = s;
-    nextToken();  // 到达 ;
-    if (curToken().type != TokenType::Semi) {
-      error(curToken().line,
-            "expected \";\" at end of compound assign statement. ");
+    nextToken();  // 到达 ; 或 {
+    if (expectSemi) {
+      if (curToken().type != TokenType::Semi) {
+        error(curToken().line,
+              "expected \";\" at end of compound assign statement. ");
+      }
+      nextToken();
     }
-    nextToken();
   } else {
-    error(curToken().line, "expected \";\" or \"=\". ");
-    // 不推进：当前 token 不是合法的语句边界，留给下一轮语句解析。
-    // 否则会吞掉后续语句（PD-4d：f(1, 2 x; y; 里的 x; 被吞）。
+    if (!expectSemi && curToken().type == TokenType::LBrace) {
+      // 三段式的 step 是裸表达式，后接 `{`，合法。
+    } else {
+      error(curToken().line,
+            expectSemi ? "expected \";\" or \"=\". "
+                       : "expected \"{\" at end of for step. ");
+      // 不推进：当前 token 不是合法的语句边界，留给下一轮语句解析。
+      // 否则会吞掉后续语句（PD-4d：f(1, 2 x; y; 里的 x; 被吞）。
+    }
     AST::ExprStmt* s = new AST::ExprStmt();
     s->line = leftExpr->line;
     s->expr.reset(leftExpr);

@@ -163,3 +163,9 @@ ID=LEX-CA-06	SRC=a /i= b	TOKS=Ident(1)[a] IDivAssign(1) Ident(1)[b] Eof(1)	LEXEM
 ID=LEX-CA-07	SRC=a ^= b	TOKS=Ident(1)[a] PowAssign(1) Ident(1)[b] Eof(1)	LEXEMES=	ERRN=0	ERRS=
 ID=LEX-CA-08	SRC=+= -= *= /= %= /i= ^=	TOKS=AddAssign(1) SubAssign(1) MulAssign(1) DivAssign(1) ModAssign(1) IDivAssign(1) PowAssign(1) Eof(1)	LEXEMES=	ERRN=0	ERRS=
 ID=LEX-CA-09	SRC=a /i = b	TOKS=Ident(1)[a] Div(1) Ident(1)[i] Assign(1) Ident(1)[b] Eof(1)	LEXEMES=	ERRN=0	ERRS=
+ID=LEX-FR-01	SRC=for	TOKS=For(1)[for] Eof(1)	LEXEMES=	ERRN=0	ERRS=
+ID=LEX-FR-02	SRC=in	TOKS=In(1)[in] Eof(1)	LEXEMES=	ERRN=0	ERRS=
+ID=LEX-FR-03	SRC=for x in xs	TOKS=For(1)[for] Ident(1)[x] In(1)[in] Ident(1)[xs] Eof(1)	LEXEMES=	ERRN=0	ERRS=
+ID=LEX-FR-04	SRC=for ; ; { }	TOKS=For(1)[for] Semi(1) Semi(1) LBrace(1) RBrace(1) Eof(1)	LEXEMES=	ERRN=0	ERRS=
+ID=LEX-FR-05	SRC=for let i = 0; i < 3; i += 1 { }	TOKS=For(1)[for] Let(1)[let] Ident(1)[i] Assign(1) Integer(1)[0]=0 Semi(1) Ident(1)[i] LT(1) Integer(1)[3]=3 Semi(1) Ident(1)[i] AddAssign(1) Integer(1)[1]=1 LBrace(1) RBrace(1) Eof(1)	LEXEMES=4:0,8:3,12:1	ERRN=0	ERRS=
+ID=LEX-FR-06	SRC=for in	TOKS=For(1)[for] In(1)[in] Eof(1)	LEXEMES=	ERRN=0	ERRS=

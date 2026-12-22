@@ -79,6 +79,12 @@ struct MemberAccessConfig {
   std::u16string prefix = u"__obj:at:";  // Prefix 模式用的前缀
 };
 
+// ==================== for-in 迭代器前缀（OQ-13）====================
+// 与 MemberAccessConfig 同构：编译器只拼前缀 + 固定后段，宿主解释其含义。
+struct IteratorConfig {
+  std::u16string prefix = u"__iter:";
+};
+
 // ==================== 编译器 ====================
 // 从 ASTVisitor 继承遍历骨架（visit(Node*) → visitMap → 静态分发函数 →
 // onVisitXxx）， 这里只放编译语义。
@@ -96,19 +102,27 @@ struct Compiler : public ASTVisitor {
   const CustomOpcodeConfig* customOpcodeConfig = nullptr;
   // `.` 的语法糖配置（OQ-11）。默认 Subscript；改 mode/prefix 即切换降级。
   MemberAccessConfig memberAccess;
+  // for-in 的前缀配置（OQ-13）。默认 __iter:。
+  IteratorConfig iterator;
   std::vector<std::string> errors;
 
   Compiler(const CustomOpcodeConfig* custom = nullptr,
-           const MemberAccessConfig& memberAccess = {})
-      : customOpcodeConfig(custom), memberAccess(memberAccess) {}
+           const MemberAccessConfig& memberAccess = {},
+           const IteratorConfig& iterator = {})
+      : customOpcodeConfig(custom),
+        memberAccess(memberAccess),
+        iterator(iterator) {}
   void Reset(const CustomOpcodeConfig* custom = nullptr,
-             const MemberAccessConfig& memberAccess = {}) {
+             const MemberAccessConfig& memberAccess = {},
+             const IteratorConfig& iterator = {}) {
     errors.clear();
     customOpcodeConfig = custom;
     this->memberAccess = memberAccess;
+    this->iterator = iterator;
   }
   // 成员函数式设置：配置入口不随新配置项增长。
   void SetMemberAccess(const MemberAccessConfig& ma) { memberAccess = ma; }
+  void SetIteratorConfig(const IteratorConfig& it) { iterator = it; }
   void SetCustomOpcodes(const CustomOpcodeConfig* custom) {
     customOpcodeConfig = custom;
   }
@@ -204,6 +218,7 @@ struct Compiler : public ASTVisitor {
   void onVisitBlockStmt(AST::BlockStmt* s) override;
   void onVisitIfStmt(AST::IfStmt* s) override;
   void onVisitWhileStmt(AST::WhileStmt* s) override;
+  void onVisitForStmt(AST::ForStmt* s) override;
   void onVisitAssignStmt(AST::AssignStmt* s) override;
   void onVisitCompoundAssignStmt(AST::CompoundAssignStmt* s) override;
   void onVisitBreakStmt(AST::BreakStmt* s) override;
@@ -256,6 +271,13 @@ struct Compiler : public ASTVisitor {
   // isDeferPayload 的隐式作用域，载荷 scope 自己的 defers 就地递归拼接。
   // errors 非空时直接返回（错误去重：载荷在每个退出点重编译，报一次就够）。
   void spliceDefers(BlockScope* bs);
+  // OQ-13：从未声明的名字取一个隐式导出槽（五个 __iter:* 宿主函数用）。
+  int ensureImplicitExport(const std::u16string& name);
+  void emitPushedSlot(int idx);
+  // 按 callee + n 个参数发出 Call(callee, args...)，结果留在栈顶。
+  void emitHostCall(int calleeSlot, const std::vector<int>& argSlots);
+  // while 的整环退出清理（for-in 的 __iter:delete）：拼到当前位置。
+  void spliceExitCleanup(WhileScope* ws);
   // 块 / if 分支 / 循环体在 AST 里都是裸 Prog（没有 BlockStmt 包着），
   // 这里补一层 BlockScope，让内部 let 的变量在离开时被回收。
   void visitBodyAsBlock(AST::Prog& prog);

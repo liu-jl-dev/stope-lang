@@ -50,7 +50,7 @@ def run(rep) -> None:
     if not cases:
         rep.add_fail("语法", "golden.txt 一条都没读到")
         return
-    rep.check_int("golden.txt", "用例数", 239, len(cases))
+    rep.check_int("golden.txt", "用例数", 249, len(cases))
     for rec in cases:
         cid = rec.get("ID", "")
         got = run_case(rec)

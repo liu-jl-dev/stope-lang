@@ -333,8 +333,13 @@ void Compiler::onVisitReturnStmt(AST::ReturnStmt* s) {
   // 结算先于退出动作，与块退出一致——defer 可以影响返回值。
   for (int i = static_cast<int>(scopeStack.size()) - 1; i >= 0; --i) {
     ScopeType t = scopeStack[i]->type;
-    if (t == ScopeType::Block || t == ScopeType::File)
+    if (t == ScopeType::Block || t == ScopeType::File) {
       spliceDefers(static_cast<BlockScope*>(scopeStack[i]));
+    } else if (t == ScopeType::While) {
+      // OQ-13：整环清理挂在 WhileScope 这一层，按作用域由内向外结算——
+      // 体块 defer 之后、外层 defer 之前，正好是 __iter:delete 的位置。
+      spliceExitCleanup(static_cast<WhileScope*>(scopeStack[i]));
+    }
   }
   for (auto& e : s->exprs)
     Visit(e.get());
@@ -501,6 +506,8 @@ void Compiler::onVisitWhileStmt(AST::WhileStmt* s) {
   }
   for (int pos : ws->breakIndices)
     patchIndex(pos, codeSize());
+  for (int pos : ws->continueIndices)
+    patchIndex(pos, ws->startIndex);  // 普通 while 仍是循环头；产物不变
   // [偏离参考实现 4] 条件可省。参考实现这里无条件回填 case_goto_end_idx，
   // 无条件 while 时它会写成 code[0] = len(code)，把第一条指令改成跳转目标。
   if (caseGotoEndPos >= 0)
@@ -510,6 +517,133 @@ void Compiler::onVisitWhileStmt(AST::WhileStmt* s) {
   stmtTerminates =
       (s->cond == nullptr || (condConst && truth)) && !bodySawBreak;
   popScope();
+}
+
+// ==================== OQ-13：for 语句降级 ====================
+void Compiler::onVisitForStmt(AST::ForStmt* s) {
+  if (s == nullptr)
+    return;
+  WhileScope* ws = pushScope<WhileScope>();
+  BlockScope* wrapper = pushScope<BlockScope>();  // init / 迭代器槽的外层块
+  int iterIdx = -1;
+  int slotCreate = -1, slotAtEnd = -1, slotValue = -1, slotNext = -1,
+      slotDelete = -1;
+
+  if (s->kind == AST::ForKind::In) {
+    const std::u16string& p = iterator.prefix;
+    slotCreate = ensureImplicitExport(p + u"create");
+    slotAtEnd = ensureImplicitExport(p + u"at_end");
+    slotValue = ensureImplicitExport(p + u"value");
+    slotNext = ensureImplicitExport(p + u"next");
+    slotDelete = ensureImplicitExport(p + u"delete");
+    // 迭代器用内部槽：不进 idMap，用户源码引用不到。
+    iterIdx = varAlloc.newVar();
+    // Assign 要的是 [ref, value]：先压迭代器槽的 ref，再让 create 的结果落在栈顶。
+    emitOp(Opcode::PushId);
+    emitIndex(iterIdx);
+    stackSize.inc();
+    emitHostCall(slotCreate, {});
+    emitOp(Opcode::Assign);
+    stackSize.dec(2);
+
+    // 整环清理片段先录到临时 Program，再在 loopEnd / return 两处拼接。
+    Program* saved = prog;
+    Program cleanup;
+    prog = &cleanup;
+    emitHostCall(slotDelete, {iterIdx});
+    emitOp(Opcode::Pop);
+    stackSize.dec();
+    prog = saved;
+    ws->exitCleanup = cleanup.opcodes;
+  } else if (s->init != nullptr) {
+    Visit(s->init.get());
+  }
+
+  ws->startIndex = codeSize();
+  int condPos = -1;
+  if (s->kind == AST::ForKind::In) {
+    emitHostCall(slotAtEnd, {iterIdx});
+    // at_end 为真 = 耗尽；If 是「假才跳」，故先取反再跳 loopEnd。
+    emitOp(Opcode::Not);
+    emitOp(Opcode::If);
+    stackSize.dec();
+    condPos = emitPlaceholder();
+  } else if (s->cond != nullptr) {
+    Visit(s->cond.get());
+    emitOp(Opcode::If);
+    stackSize.dec();
+    condPos = emitPlaceholder();
+  }
+
+  bool savedSawBreak = sawBreak;
+  sawBreak = false;
+  if (s->kind == AST::ForKind::In) {
+    // 循环变量绑在体块内：编译期一个槽，运行期每轮 Assign 覆盖。
+    BlockScope* bs = pushScope<BlockScope>();
+    int varIdx = varAlloc.newVar();
+    if (bs->idMap.find(s->ident) != bs->idMap.end()) {
+      error(s->line,
+            "duplicate declaration of '" + narrowAscii(s->ident) + "'. ");
+      varAlloc.freeVar(varIdx);
+      varIdx = -1;
+    } else {
+      declareLocal(bs, s->ident, varIdx);
+      emitOp(Opcode::PushId);
+      emitIndex(varIdx);
+      stackSize.inc();
+      emitHostCall(slotValue, {iterIdx});
+      emitOp(Opcode::Assign);
+      stackSize.dec(2);
+    }
+    Visit(&s->prog);
+    if (!stmtTerminates)
+      spliceDefers(bs);
+    bs->defers.clear();
+    popScope();
+    for (auto& kv : bs->idMap)
+      varAlloc.freeVar(kv.second);
+  } else {
+    visitBodyAsBlock(s->prog);
+  }
+  bool bodyTerm = stmtTerminates;
+  bool bodySawBreak = sawBreak;
+  sawBreak = savedSawBreak;
+
+  // step / next 必须发射两种路径：正常落到循环尾，或 continue 跳进来。
+  // 体终止但存在 continue 时也要发，否则 continue 会跳到空片段里。
+  bool emitStep = !bodyTerm || !ws->continueIndices.empty();
+  int stepStart = codeSize();
+  if (emitStep) {
+    if (s->kind == AST::ForKind::In) {
+      emitHostCall(slotNext, {iterIdx});
+      emitOp(Opcode::Pop);
+      stackSize.dec();
+    } else if (s->step != nullptr) {
+      Visit(s->step.get());
+    }
+    emitOp(Opcode::GoTo);
+    emitIndex(ws->startIndex);
+  }
+  for (int pos : ws->continueIndices)
+    patchIndex(pos, emitStep ? stepStart : ws->startIndex);
+
+  int loopEnd = codeSize();
+  for (short op : ws->exitCleanup)
+    prog->opcodes.push_back(op);
+  for (int pos : ws->breakIndices)
+    patchIndex(pos, loopEnd);
+  if (condPos >= 0)
+    patchIndex(condPos, loopEnd);
+
+  // for-in 的 at_end 是可退出的条件，所以永不算死循环；三段式与 while 同。
+  stmtTerminates = (s->kind == AST::ForKind::Classic && s->cond == nullptr &&
+                    !bodySawBreak);
+  popScope();  // wrapper
+  for (auto& kv : wrapper->idMap)
+    varAlloc.freeVar(kv.second);
+  if (iterIdx >= 0)
+    varAlloc.freeVar(iterIdx);
+  popScope();  // WhileScope
 }
 
 void Compiler::onVisitAssignStmt(AST::AssignStmt* s) {
@@ -632,7 +766,9 @@ void Compiler::onVisitContinueStmt(AST::ContinueStmt* s) {
       spliceDefers(static_cast<BlockScope*>(scopeStack[i]));
   }
   emitOp(Opcode::GoTo);
-  emitIndex(static_cast<WhileScope*>(scopeStack[wi])->startIndex);
+  // OQ-13：目标由循环末尾回填（while → 循环头，for → step / next）。
+  static_cast<WhileScope*>(scopeStack[wi])->continueIndices.push_back(
+      emitPlaceholder());
   stmtTerminates = true;
 }
 
@@ -848,6 +984,39 @@ void Compiler::onVisitCustomOpcodeExpr(AST::CustomOpcodeExpr* e) {
   //                  所以这里 dec(参数个数 - 1)，参考实现写的是
   //                  dec(参数个数)。
   stackSize.dec(static_cast<int>(e->args.size()) - 1);
+}
+
+// ==================== OQ-13：宿主函数与清理片段小工具 ====================
+int Compiler::ensureImplicitExport(const std::u16string& name) {
+  FileScope* fs = fileScope();
+  auto it = fs->idMap.find(name);
+  if (it != fs->idMap.end())
+    return it->second;
+  int idx = varAlloc.newUniqueVar(name);
+  declareExported(name, idx, /*implicitExport=*/true);
+  return idx;
+}
+
+void Compiler::emitPushedSlot(int idx) {
+  emitOp(Opcode::PushValue);
+  emitIndex(idx);
+  stackSize.inc();
+}
+
+void Compiler::emitHostCall(int calleeSlot, const std::vector<int>& argSlots) {
+  emitPushedSlot(calleeSlot);
+  for (int arg : argSlots)
+    emitPushedSlot(arg);
+  emitOp(Opcode::Call);
+  emitIndex(static_cast<int>(argSlots.size()));
+  // callee + n 个实参换成 1 个返回值，净弹 n 个。
+  stackSize.dec(static_cast<int>(argSlots.size()));
+}
+
+void Compiler::spliceExitCleanup(WhileScope* ws) {
+  // 片段的栈效应已计入生成时的 maxSize（净 0），这里只追加字节。
+  for (short op : ws->exitCleanup)
+    prog->opcodes.push_back(op);
 }
 
 void Compiler::declareExported(const std::u16string& name, int idx,

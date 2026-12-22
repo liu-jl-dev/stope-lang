@@ -62,18 +62,20 @@ pub enum TokenType {
     ModAssign = 53,
     IDivAssign = 54,
     PowAssign = 55,
+    For = 56,
+    In = 57,
 }
 
 /// 枚举 → golden 里用的名字。
 pub fn type_name(t: TokenType) -> &'static str {
-    const NAMES: [&str; 56] = [
+    const NAMES: [&str; 58] = [
         "Invalid", "Eof", "Ident", "Integer", "Float", "String", "BinArr", "Comma", "Semi",
         "LParen", "RParen", "LBrack", "RBrack", "LBrace", "RBrace", "Assign", "Add", "Sub",
         "Mul", "Div", "IDiv", "Mod", "Pow", "EQ", "NE", "LT", "LE", "GT", "GE", "Not", "And",
         "Or", "If", "Elif", "Else", "Let", "Return", "While", "Break", "Continue", "Defer",
         "Null", "False", "True", "Args", "Argc", "Export", "Custom", "Dot",
         "AddAssign", "SubAssign", "MulAssign", "DivAssign",
-        "ModAssign", "IDivAssign", "PowAssign",
+        "ModAssign", "IDivAssign", "PowAssign", "For", "In",
     ];
     NAMES[t as usize]
 }

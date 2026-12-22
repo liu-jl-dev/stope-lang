@@ -24,6 +24,7 @@
 
 import heapq
 
+from . import ast as A
 from .ast import IdentExpr, NodeType, StringExpr
 from .ast_visitor import ASTVisitor
 from .common import Result
@@ -85,13 +86,16 @@ class FileScope(BlockScope):
 class WhileScope(Scope):
     """循环作用域：**不参与名字查找**（``find_ident_host`` 只认 BlockScope）。"""
 
-    __slots__ = ("start_index", "break_indices")
+    __slots__ = ("start_index", "break_indices", "continue_indices",
+                 "exit_cleanup")
 
     def __init__(self):
         super().__init__()
         self.type = "while"
-        self.start_index = 0        # continue 跳回这里（循环开头）
-        self.break_indices = []     # 待回填的 break 跳转目标（code 中的操作数位置）
+        self.start_index = 0        # 循环开头（条件判断处）
+        self.break_indices = []     # 待回填的 break 跳转目标
+        self.continue_indices = []  # OQ-13：continue 占位，循环末尾回填到 step / next
+        self.exit_cleanup = []      # OQ-13：整环退出清理原始指令片段
 
 
 class MinHeap:
@@ -231,15 +235,30 @@ def _copy_member_access(cfg):
     return out
 
 
+class IteratorConfig:
+    """OQ-13：for-in 前缀，与 MemberAccessConfig 同构。"""
+
+    def __init__(self):
+        self.prefix = "__iter:"
+
+
+def _copy_iterator(cfg):
+    out = IteratorConfig()
+    if cfg is not None:
+        out.prefix = cfg.prefix
+    return out
+
+
 class Compiler(ASTVisitor):
     """``Compiler(custom=None)`` → :meth:`compile` 把 AST 写进一个 ``Program``。"""
 
-    def __init__(self, custom=None, member_access=None):
+    def __init__(self, custom=None, member_access=None, iterator=None):
         super().__init__()
         self.prog = None              # 正在写入的 Program，不拥有
         self.custom_opcodes = custom  # 可空，只读（不拥有）
         # `.` 的语法糖配置。默认 Subscript；改 mode/prefix 即切换降级。
         self.member_access = _copy_member_access(member_access)
+        self.iterator = _copy_iterator(iterator)
         self.errors: list[str] = []
         self.var_alloc = None
         self.stack_size_mgr = None
@@ -257,15 +276,19 @@ class Compiler(ASTVisitor):
         # 最内层 while 体里是否出现过本层 break（死循环判定用；按 while 保存/恢复）
         self.saw_break = False
 
-    def reset(self, custom=None, member_access=None) -> None:
+    def reset(self, custom=None, member_access=None, iterator=None) -> None:
         """与 C++ 的 ``Compiler::Reset`` 一致：清错误、换自定义指令表。"""
         self.errors = []
         self.custom_opcodes = custom
         self.member_access = _copy_member_access(member_access)
+        self.iterator = _copy_iterator(iterator)
 
     # 成员函数式设置：配置入口不随新配置项增长。
     def set_member_access(self, cfg) -> None:
         self.member_access = _copy_member_access(cfg)
+
+    def set_iterator_config(self, cfg) -> None:
+        self.iterator = _copy_iterator(cfg)
 
     def set_custom_opcodes(self, custom) -> None:
         self.custom_opcodes = custom
@@ -533,6 +556,8 @@ class Compiler(ASTVisitor):
             sc = self.scope_stack[i]
             if isinstance(sc, BlockScope):
                 self.splice_defers(sc)
+            elif isinstance(sc, WhileScope):
+                self.prog.opcodes.extend(sc.exit_cleanup)
         for e in s.exprs:
             self.visit(e)
         self.emit_op(Opcode.Return)
@@ -674,6 +699,8 @@ class Compiler(ASTVisitor):
             self.emit_index(ws.start_index)
         for pos in ws.break_indices:
             self.patch_index(pos, self.code_size())
+        for pos in ws.continue_indices:
+            self.patch_index(pos, ws.start_index)  # 普通 while 仍是循环头
         # 条件可省。无条件时必须跳过回填，否则会把第 0 条指令改成跳转目标。
         if case_goto_end_pos >= 0:
             self.patch_index(case_goto_end_pos, self.code_size())
@@ -682,6 +709,133 @@ class Compiler(ASTVisitor):
         self.stmt_terminates = (
             (s.cond is None or (cond_const and truth)) and not body_saw_break)
         self.pop_scope()
+
+    # ==================== OQ-13：for 语句降级 ====================
+    def ensure_implicit_export(self, name: str) -> int:
+        fs = self.file_scope()
+        if name in fs.id_map:
+            return fs.id_map[name]
+        idx = self.var_alloc.new_unique_var(name)
+        self.declare_exported(name, idx, True)
+        return idx
+
+    def emit_pushed_slot(self, idx: int) -> None:
+        self.emit_op(Opcode.PushValue)
+        self.emit_index(idx)
+        self.stack_size_mgr.inc()
+
+    def emit_host_call(self, callee: int, args) -> None:
+        self.emit_pushed_slot(callee)
+        for arg in args:
+            self.emit_pushed_slot(arg)
+        self.emit_op(Opcode.Call)
+        self.emit_index(len(args))
+        self.stack_size_mgr.dec(len(args))
+
+    def make_cleanup_ops(self, callee: int, iter_idx: int):
+        ops = []
+        for op, arg in ((Opcode.PushValue, callee), (Opcode.PushValue, iter_idx),
+                        (Opcode.Call, 1), (Opcode.Pop, None)):
+            ops.append(int(op))
+            if arg is not None:
+                ops.append(arg)
+        return ops
+
+    def on_visit_for_stmt(self, s) -> None:
+        if s is None:
+            return
+        ws = self.push_while_scope()
+        wrapper = self.push_block_scope()
+        iter_idx = -1
+        slots = {}
+        if s.kind == A.ForKind.In:
+            p = self.iterator.prefix
+            for tail in ("create", "at_end", "value", "next", "delete"):
+                slots[tail] = self.ensure_implicit_export(p + tail)
+            iter_idx = self.var_alloc.new_var()  # 内部槽，不进 id_map
+            self.emit_op(Opcode.PushId)
+            self.emit_index(iter_idx)
+            self.stack_size_mgr.inc()
+            self.emit_host_call(slots["create"], [])
+            self.emit_op(Opcode.Assign)
+            self.stack_size_mgr.dec(2)
+            ws.exit_cleanup = self.make_cleanup_ops(slots["delete"], iter_idx)
+        elif s.init is not None:
+            self.visit(s.init)
+
+        ws.start_index = self.code_size()
+        cond_pos = -1
+        if s.kind == A.ForKind.In:
+            self.emit_host_call(slots["at_end"], [iter_idx])
+            self.emit_op(Opcode.Not)  # at_end 真 = 耗尽；If 是假才跳
+            self.emit_op(Opcode.If)
+            self.stack_size_mgr.dec()
+            cond_pos = self.emit_placeholder()
+        elif s.cond is not None:
+            self.visit(s.cond)
+            self.emit_op(Opcode.If)
+            self.stack_size_mgr.dec()
+            cond_pos = self.emit_placeholder()
+
+        saved_saw_break = self.saw_break
+        self.saw_break = False
+        if s.kind == A.ForKind.In:
+            bs = self.push_block_scope()
+            var_idx = self.var_alloc.new_var()
+            if s.ident in bs.id_map:
+                self.error(s.line, "duplicate declaration of '%s'. " % s.ident)
+                self.var_alloc.free_var(var_idx)
+                var_idx = -1
+            else:
+                self.declare_local(bs, s.ident, var_idx)
+                self.emit_op(Opcode.PushId)
+                self.emit_index(var_idx)
+                self.stack_size_mgr.inc()
+                self.emit_host_call(slots["value"], [iter_idx])
+                self.emit_op(Opcode.Assign)
+                self.stack_size_mgr.dec(2)
+            self.visit(s.prog)
+            if not self.stmt_terminates:
+                self.splice_defers(bs)
+            bs.defers.clear()
+            self.pop_scope()
+            for idx in bs.id_map.values():
+                self.var_alloc.free_var(idx)
+        else:
+            self.visit_body_as_block(s.prog)
+        body_term = self.stmt_terminates
+        body_saw_break = self.saw_break
+        self.saw_break = saved_saw_break
+
+        emit_step = not body_term or bool(ws.continue_indices)
+        step_start = self.code_size()
+        if emit_step:
+            if s.kind == A.ForKind.In:
+                self.emit_host_call(slots["next"], [iter_idx])
+                self.emit_op(Opcode.Pop)
+                self.stack_size_mgr.dec()
+            elif s.step is not None:
+                self.visit(s.step)
+            self.emit_op(Opcode.GoTo)
+            self.emit_index(ws.start_index)
+        for pos in ws.continue_indices:
+            self.patch_index(pos, step_start if emit_step else ws.start_index)
+
+        loop_end = self.code_size()
+        self.prog.opcodes.extend(ws.exit_cleanup)
+        for pos in ws.break_indices:
+            self.patch_index(pos, loop_end)
+        if cond_pos >= 0:
+            self.patch_index(cond_pos, loop_end)
+
+        self.stmt_terminates = (
+            s.kind == A.ForKind.Classic and s.cond is None and not body_saw_break)
+        self.pop_scope()  # wrapper
+        for idx in wrapper.id_map.values():
+            self.var_alloc.free_var(idx)
+        if iter_idx >= 0:
+            self.var_alloc.free_var(iter_idx)
+        self.pop_scope()  # WhileScope
 
     def on_visit_assign_stmt(self, s) -> None:
         if s.left_expr.node_type == NodeType.IdentExpr:
@@ -761,7 +915,7 @@ class Compiler(ASTVisitor):
             if isinstance(self.scope_stack[i], BlockScope):
                 self.splice_defers(self.scope_stack[i])
         self.emit_op(Opcode.GoTo)
-        self.emit_index(self.scope_stack[wi].start_index)
+        self.scope_stack[wi].continue_indices.append(self.emit_placeholder())
         self.stmt_terminates = True
 
     def on_visit_defer_stmt(self, s) -> None:

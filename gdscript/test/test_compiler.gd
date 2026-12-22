@@ -11,7 +11,7 @@ const TestUtil = preload("res://test/test_util.gd")
 
 # 编译器测试。契约见 docs/zh-cn/compiler-test-plan.md。
 #
-# 期望值来自 C++ 侧探针 dump 的 test/data/golden.txt（239 条）的
+# 期望值来自 C++ 侧探针 dump 的 test/data/golden.txt（249 条）的
 # CMP / OUT / CERRS 三个字段，走完整 Lexer -> Parser -> Compiler，
 # 比对返回码、Program 序列化串、编译器错误列表。
 

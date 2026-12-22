@@ -84,6 +84,11 @@ void runPunctTests() {
     auto r2 = lexAll(u"=== ");
     EXPECT_SEQ(r2, "EQ Assign Eof", "P-13-eq");
   }
+  {  // P-14 for / in 成为关键字（OQ-13）
+    auto r = lexAll(u"for in");
+    EXPECT_SEQ(r, "For In Eof", "P-14");
+    EXPECT_COUNT(r, 3, "P-14-count");
+  }
 }
 
 }  // namespace Test

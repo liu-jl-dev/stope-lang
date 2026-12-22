@@ -40,6 +40,7 @@ public class AstVisitor
             case AstNodeType.WhileStmt: OnVisitWhileStmt((WhileStmt)n); break;
             case AstNodeType.AssignStmt: OnVisitAssignStmt((AssignStmt)n); break;
             case AstNodeType.CompoundAssignStmt: OnVisitCompoundAssignStmt((CompoundAssignStmt)n); break;
+            case AstNodeType.ForStmt: OnVisitForStmt((ForStmt)n); break;
             case AstNodeType.BreakStmt: OnVisitBreakStmt((BreakStmt)n); break;
             case AstNodeType.ContinueStmt: OnVisitContinueStmt((ContinueStmt)n); break;
             case AstNodeType.DeferStmt: OnVisitDeferStmt((DeferStmt)n); break;
@@ -105,6 +106,21 @@ public class AstVisitor
     public virtual void OnVisitWhileStmt(WhileStmt s)
     {
         Visit(s.Cond); // 条件可省（while { }），Visit(null) 自己会返回
+        Visit(s.Prog);
+    }
+
+    public virtual void OnVisitForStmt(ForStmt s)
+    {
+        if (s.Kind == ForKind.Classic)
+        {
+            Visit(s.Init);
+            Visit(s.Cond);
+            Visit(s.Step);
+        }
+        else
+        {
+            Visit(s.Expr);
+        }
         Visit(s.Prog);
     }
 

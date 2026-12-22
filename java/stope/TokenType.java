@@ -12,7 +12,8 @@ public final class TokenType {
         Defer = 40, Null = 41, False_ = 42, True_ = 43, Args = 44, Argc = 45,
         Export = 46, Custom = 47, Dot = 48,
         AddAssign = 49, SubAssign = 50, MulAssign = 51, DivAssign = 52,
-        ModAssign = 53, IDivAssign = 54, PowAssign = 55;
+        ModAssign = 53, IDivAssign = 54, PowAssign = 55,
+        For = 56, In = 57;
 
     private static final String[] NAMES = {
         "Invalid", "Eof", "Ident", "Integer", "Float", "String", "BinArr",
@@ -22,7 +23,7 @@ public final class TokenType {
         "While", "Break", "Continue", "Defer", "Null", "False", "True", "Args", "Argc",
         "Export", "Custom", "Dot",
         "AddAssign", "SubAssign", "MulAssign", "DivAssign",
-        "ModAssign", "IDivAssign", "PowAssign"
+        "ModAssign", "IDivAssign", "PowAssign", "For", "In"
     };
     public static String name(int t) { return NAMES[t]; }
 

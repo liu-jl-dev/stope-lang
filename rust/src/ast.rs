@@ -138,6 +138,9 @@ pub struct IfStmtElif {
     pub prog: Prog,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ForKind { Classic, In }
+
 #[derive(Debug, Clone)]
 pub enum Stmt {
     ExprStmt { line: i32, expr: Box<Expr> },
@@ -156,6 +159,17 @@ pub enum Stmt {
     Assign { line: i32, left: Box<Expr>, right: Box<Expr> },
     /// OQ-14：复合赋值中性节点。
     CompoundAssign { line: i32, op: TokenType, left: Box<Expr>, right: Box<Expr> },
+    /// OQ-13：for 语句中性节点；前两种写法在 Parser 折成 While。
+    For {
+        line: i32,
+        kind: ForKind,
+        init: Option<Box<Stmt>>,
+        cond: Option<Box<Expr>>,
+        step: Option<Box<Stmt>>,
+        ident: String,
+        expr: Option<Box<Expr>>,
+        prog: Prog,
+    },
     Break(i32),
     Continue(i32),
     /// `defer <语句|块>`：载荷缺语句（`defer;` / `defer }` / `defer Eof`）时为
@@ -175,6 +189,7 @@ impl Stmt {
             Stmt::While { line, .. } => *line,
             Stmt::Assign { line, .. } => *line,
             Stmt::CompoundAssign { line, .. } => *line,
+            Stmt::For { line, .. } => *line,
             Stmt::Break(l) => *l,
             Stmt::Continue(l) => *l,
             Stmt::Defer { line, .. } => *line,
@@ -187,6 +202,13 @@ impl Stmt {
 
 pub fn shape_prog(p: &Prog) -> String {
     p.stmts.iter().map(shape_stmt).collect::<Vec<_>>().join(" ; ")
+}
+
+fn shape_expr_opt(e: &Option<Box<Expr>>) -> String {
+    match e {
+        Some(x) => shape_expr(x),
+        None => "null".to_string(),
+    }
 }
 
 pub fn shape_stmt(s: &Stmt) -> String {
@@ -241,6 +263,15 @@ pub fn shape_stmt(s: &Stmt) -> String {
             shape_expr(left),
             shape_expr(right)
         ),
+        Stmt::For { kind, init, cond, step, ident, expr, prog, .. } => {
+            if *kind == ForKind::In {
+                format!("ForIn({}, {}){{{}}}", esc(ident), shape_expr_opt(expr), shape_prog(prog))
+            } else {
+                let i = match init { Some(s) => shape_stmt(s), None => "null".to_string() };
+                let st = match step { Some(s) => shape_stmt(s), None => "null".to_string() };
+                format!("For({}; {}; {}){{{}}}", i, shape_expr_opt(cond), st, shape_prog(prog))
+            }
+        }
         Stmt::Break(_) => "Break".to_string(),
         Stmt::Continue(_) => "Continue".to_string(),
         Stmt::Defer { stmt, .. } => {

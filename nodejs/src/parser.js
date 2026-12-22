@@ -93,6 +93,7 @@ class Parser {
     if (this.curToken.type === TokenType.LBrace) return this.parseBlockStmt(depth)
     if (this.curToken.type === TokenType.If) return this.parseIfStmt(depth)
     if (this.curToken.type === TokenType.While) return this.parseWhileStmt(depth)
+    if (this.curToken.type === TokenType.For) return this.parseForStmt(depth)
     if (this.curToken.type === TokenType.Break) return this.parseBreakStmt(depth)
     if (this.curToken.type === TokenType.Continue) return this.parseContinueStmt(depth)
     if (this.curToken.type === TokenType.Defer) return this.parseDeferStmt(depth)
@@ -330,6 +331,78 @@ class Parser {
     return stmt
   }
 
+  parseForStmt(depth) {
+    if (this.aborted) return null
+    const line = this.curToken.line
+    const stmt = new A.ForStmt(line)
+    this.nextToken() // 跳过 for
+    let threePart = false
+
+    if (this.curToken.type === TokenType.Ident && this.peekToken.type === TokenType.In) {
+      stmt.kind = A.ForKind.In
+      stmt.ident = this.curToken.parsed
+      this.nextToken() // 到 in
+      this.nextToken() // 到 expr 起点
+      stmt.expr = this.parseExpr(A.Precedence.Lowest, depth)
+      this.nextToken() // 到 {
+    } else {
+      stmt.kind = A.ForKind.Classic
+      if (this.curToken.type === TokenType.LBrace) {
+        // for { }
+      } else if (this.curToken.type === TokenType.Let) {
+        stmt.init = this.parseLetStmt(depth)
+        if (this.curToken.type === TokenType.Semi) this.nextToken()
+        threePart = true
+      } else if (this.curToken.type === TokenType.Semi) {
+        this.nextToken() // 吃掉 init 空位
+        threePart = true
+      } else {
+        const first = this.parseExpr(A.Precedence.Lowest, depth)
+        if (first === null) return null
+        this.nextToken() // 到分隔符
+        if (this.curToken.type === TokenType.Semi) {
+          const s = new A.ExprStmt(first.line)
+          s.expr = first
+          stmt.init = s
+          this.nextToken() // 吃掉 ;
+          threePart = true
+        } else {
+          stmt.cond = first
+        }
+      }
+      if (threePart) {
+        if (this.curToken.type !== TokenType.Semi) {
+          stmt.cond = this.parseExpr(A.Precedence.Lowest, depth)
+        }
+        this.nextToken() // 到第二个 ; 或 {
+        if (this.curToken.type === TokenType.Semi) this.nextToken()
+        if (this.curToken.type !== TokenType.LBrace) {
+          stmt.step = this.parseExprOrAssignStmt(depth, false)
+        }
+      }
+    }
+
+    if (this.curToken.type !== TokenType.LBrace) {
+      this.error(this.curToken.line, 'expected "{" in for statement. ')
+      return stmt
+    }
+    this.nextToken() // 跳过 {
+    stmt.prog = new A.Prog()
+    this.parseProg(stmt.prog, false, depth + 1)
+    if (this.curToken.type !== TokenType.RBrace) {
+      this.error(this.curToken.line, 'expected "}" at end of for statement. ')
+      return stmt
+    }
+    this.nextToken()
+    if (!threePart && stmt.kind === A.ForKind.Classic) {
+      const w = new A.WhileStmt(line)
+      w.cond = stmt.cond
+      w.prog = stmt.prog
+      return w
+    }
+    return stmt
+  }
+
   parseBreakStmt(_depth) {
     const stmt = new A.BreakStmt(this.curToken.line)
     this.nextToken() // 跳过 break
@@ -353,12 +426,12 @@ class Parser {
   }
 
 
-  parseExprOrAssignStmt(depth) {
+  parseExprOrAssignStmt(depth, expectSemi = true) {
     const leftExpr = this.parseExpr(A.Precedence.Lowest, depth)
     if (leftExpr === null) return null // 超限中止：下面要读 leftExpr.line
-    this.nextToken() // 到达 = 或 ;
+    this.nextToken() // 到达 = / 复合赋值 / 分隔符
     if (this.curToken.type === TokenType.Semi) {
-      this.nextToken() // 跳过 ;
+      if (expectSemi) this.nextToken() // 跳过 ;
       const s = new A.ExprStmt(leftExpr.line)
       s.expr = leftExpr
       return s
@@ -367,11 +440,13 @@ class Parser {
       const a = new A.AssignStmt(leftExpr.line)
       a.leftExpr = leftExpr
       a.rightExpr = this.parseExpr(A.Precedence.Lowest, depth)
-      this.nextToken() // 到达 ;
-      if (this.curToken.type !== TokenType.Semi) {
-        this.error(this.curToken.line, 'expected ";" at end of assign statement. ')
+      this.nextToken() // 到达 ; 或 {
+      if (expectSemi) {
+        if (this.curToken.type !== TokenType.Semi) {
+          this.error(this.curToken.line, 'expected ";" at end of assign statement. ')
+        }
+        this.nextToken()
       }
-      this.nextToken()
       return a
     }
     if (COMPOUND_ASSIGN_TOKENS.has(this.curToken.type)) {
@@ -381,16 +456,22 @@ class Parser {
       a.op = op
       a.leftExpr = leftExpr
       a.rightExpr = this.parseExpr(A.Precedence.Lowest, depth)
-      this.nextToken()
-      if (this.curToken.type !== TokenType.Semi) {
-        this.error(this.curToken.line, 'expected ";" at end of compound assign statement. ')
+      this.nextToken() // 到达 ; 或 {
+      if (expectSemi) {
+        if (this.curToken.type !== TokenType.Semi) {
+          this.error(this.curToken.line, 'expected ";" at end of compound assign statement. ')
+        }
+        this.nextToken()
       }
-      this.nextToken()
       return a
     }
-    this.error(this.curToken.line, 'expected ";" or "=". ')
+    if (!expectSemi && this.curToken.type === TokenType.LBrace) {
+      // 三段式 step 的裸表达式，后面直接接 {
+    } else {
+      this.error(this.curToken.line, expectSemi
+        ? 'expected ";" or "=". ' : 'expected "{" at end of for step. ')
+    }
     // 不推进：当前 token 不是合法的语句边界，留给下一轮语句解析。
-    // 否则会吞掉后续语句（f(1, 2 x; y; 里的 x; 被吞）。
     const s2 = new A.ExprStmt(leftExpr.line)
     s2.expr = leftExpr
     return s2

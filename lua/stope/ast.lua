@@ -21,7 +21,9 @@ ast.NodeType = {
     CustomOpcodeExpr = 28, MemberExpr = 29,
     CustomOpcodeExpr = 28, MemberExpr = 29,
     CompoundAssignStmt = 30, -- OQ-14
+    ForStmt = 31, -- OQ-13
 }
+ast.ForKind = { Classic = 0, In = 1 }
 local NT = ast.NodeType
 
 --- 10 档优先级，与 C++ common.hpp 的 OpPrecedence 同序同值。
@@ -174,6 +176,13 @@ function ast.CompoundAssignStmt(line)
     return { line = line or -1, nt = NT.CompoundAssignStmt, op = T.AddAssign, left_expr = nil, right_expr = nil }
 end
 
+-- OQ-13：for 语句中性节点；前两种写法在 Parser 折成 WhileStmt。
+function ast.ForStmt(line)
+    return { line = line or -1, nt = NT.ForStmt, kind = ast.ForKind.Classic,
+             init = nil, cond = nil, step = nil, ident = "", expr = nil,
+             prog = ast.Prog() }
+end
+
 function ast.MemberExpr(line)
     return { line = line or -1, nt = NT.MemberExpr, container = nil, name = "" }
 end
@@ -274,6 +283,11 @@ function ast.shape_stmt(s)
         return "Assign(" .. ast.shape_expr(s.left_expr) .. ", " .. ast.shape_expr(s.right_expr) .. ")"
     elseif t == NT.CompoundAssignStmt then
         return "CompAssign(" .. token_mod.type_name(s.op) .. ", " .. ast.shape_expr(s.left_expr) .. ", " .. ast.shape_expr(s.right_expr) .. ")"
+    elseif t == NT.ForStmt then
+        if s.kind == ast.ForKind.In then
+            return "ForIn(" .. esc8(s.ident) .. ", " .. ast.shape_expr(s.expr) .. "){" .. ast.shape_prog(s.prog) .. "}"
+        end
+        return "For(" .. ast.shape_stmt(s.init) .. "; " .. ast.shape_expr(s.cond) .. "; " .. ast.shape_stmt(s.step) .. "){" .. ast.shape_prog(s.prog) .. "}"
     elseif t == NT.BreakStmt then
         return "Break"
     elseif t == NT.ContinueStmt then

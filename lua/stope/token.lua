@@ -20,6 +20,8 @@ token.TokenType = {
     ModAssign = 53,
     IDivAssign = 54,
     PowAssign = 55,
+    For = 56,
+    In = 57,
 }
 local T = token.TokenType
 
@@ -32,7 +34,7 @@ token.TOKEN_TYPE_NAMES = {
     "Else", "Let", "Return", "While", "Break", "Continue", "Defer", "Null",
     "False", "True", "Args", "Argc", "Export", "Custom", "Dot",
     "AddAssign", "SubAssign", "MulAssign", "DivAssign",
-    "ModAssign", "IDivAssign", "PowAssign",
+    "ModAssign", "IDivAssign", "PowAssign", "For", "In",
 }
 
 function token.type_name(t)

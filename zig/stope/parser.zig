@@ -328,6 +328,74 @@ pub const Parser = struct {
         return self.newStmt(line, .{ .while_stmt = .{ .cond = cond, .prog = p } });
     }
 
+    /// OQ-13：for 的四种写法。`for { }` / `for expr { }` 在 Parser 层折叠成
+    /// WhileStmt，三段式与 for-in 产中性 ForStmt。
+    fn parseForStmt(self: *Parser, depth: i32) anyerror!?*Stmt {
+        if (self.aborted) return null;
+        const line = self.cur.line;
+        try self.nextToken(); // 跳过 for
+        var three_part = false;
+        var kind: ast.ForKind = .classic;
+        var init_stmt: ?*Stmt = null;
+        var cond: ?*Expr = null;
+        var step_stmt: ?*Stmt = null;
+        var ident: []const u8 = "";
+        var expr: ?*Expr = null;
+
+        if (self.cur.typ == .Ident and self.peek.typ == .In) { // for ident in expr { }
+            kind = .in_;
+            ident = self.cur.parsed;
+            try self.nextToken(); // 到 in
+            try self.nextToken(); // 到 expr 起点
+            expr = try self.parseExpr(Precedence.lowest, depth);
+            try self.nextToken(); // 到 {
+        } else {
+            if (self.cur.typ == .LBrace) {
+                // for { } —— 条件留空
+            } else if (self.cur.typ == .Let) {
+                init_stmt = try self.parseLetStmt(depth); // 停在 `;`（有赋值分支）
+                if (self.cur.typ == .Semi) try self.nextToken();
+                three_part = true;
+            } else if (self.cur.typ == .Semi) { // for ; ...
+                try self.nextToken(); // 吃掉 init 空位
+                three_part = true;
+            } else {
+                const first = try self.parseExpr(Precedence.lowest, depth);
+                if (first == null) return null;
+                try self.nextToken(); // 到分隔符
+                if (self.cur.typ == .Semi) { // for init; ...
+                    init_stmt = try self.newStmt(first.?.line, .{ .expr_stmt = first.? });
+                    try self.nextToken(); // 吃掉 ;
+                    three_part = true;
+                } else { // for expr { } —— while 的语法别名
+                    cond = first;
+                }
+            }
+            if (three_part) {
+                if (self.cur.typ != .Semi) cond = try self.parseExpr(Precedence.lowest, depth);
+                try self.nextToken(); // 到第二个 ; 或 {
+                if (self.cur.typ == .Semi) try self.nextToken(); // 吃掉第二个 ;，到 step
+                if (self.cur.typ != .LBrace) step_stmt = try self.parseExprOrAssignStmt(depth, false);
+            }
+        }
+
+        if (self.cur.typ != .LBrace) {
+            try self.addError(self.cur.line, "expected \"{\" in for statement. ");
+            return self.newStmt(line, .{ .for_stmt = .{ .kind = kind, .init = init_stmt, .cond = cond, .step = step_stmt, .ident = ident, .expr = expr, .prog = try self.newProg() } });
+        }
+        try self.nextToken(); // 跳过 {
+        const p = try self.newProg();
+        try self.parseProg(p, false, depth + 1);
+        if (self.cur.typ != .RBrace) try self.addError(self.cur.line, "expected \"}\" at end of for statement. ");
+        try self.nextToken();
+
+        if (!three_part and kind == .classic) {
+            // for { } / for expr { } 是 while 的语法别名：Parser 层折叠。
+            return self.newStmt(line, .{ .while_stmt = .{ .cond = cond, .prog = p } });
+        }
+        return self.newStmt(line, .{ .for_stmt = .{ .kind = kind, .init = init_stmt, .cond = cond, .step = step_stmt, .ident = ident, .expr = expr, .prog = p } });
+    }
+
     fn parseBreakStmt(self: *Parser) anyerror!*Stmt {
         const line = self.cur.line;
         try self.nextToken();
@@ -367,10 +435,11 @@ pub const Parser = struct {
             .LBrace => self.parseBlockStmt(depth),
             .If => self.parseIfStmt(depth),
             .While => self.parseWhileStmt(depth),
+            .For => self.parseForStmt(depth),
             .Break => self.parseBreakStmt(),
             .Continue => self.parseContinueStmt(),
             .Defer => self.parseDeferStmt(depth),
-            else => self.parseExprOrAssignStmt(depth),
+            else => self.parseExprOrAssignStmt(depth, true),
         };
     }
 
@@ -382,20 +451,22 @@ pub const Parser = struct {
         };
     }
 
-    fn parseExprOrAssignStmt(self: *Parser, depth: i32) anyerror!?*Stmt {
+    fn parseExprOrAssignStmt(self: *Parser, depth: i32, expect_semi: bool) anyerror!?*Stmt {
         const left_opt = try self.parseExpr(Precedence.lowest, depth);
         if (left_opt == null) return null;
         const left = left_opt.?;
         try self.nextToken();
         if (self.cur.typ == .Semi) {
-            try self.nextToken();
+            if (expect_semi) try self.nextToken();
             return self.newStmt(left.line, .{ .expr_stmt = left });
         } else if (self.cur.typ == .Assign) {
             try self.nextToken();
             const right = try self.parseExpr(Precedence.lowest, depth);
             try self.nextToken();
-            if (self.cur.typ != .Semi) try self.addError(self.cur.line, "expected \";\" at end of assign statement. ");
-            try self.nextToken();
+            if (expect_semi) {
+                if (self.cur.typ != .Semi) try self.addError(self.cur.line, "expected \";\" at end of assign statement. ");
+                try self.nextToken();
+            }
             if (right) |r| return self.newStmt(left.line, .{ .assign_stmt = .{ .left = left, .right = r } });
             return null;
         }
@@ -404,12 +475,22 @@ pub const Parser = struct {
             try self.nextToken();
             const right = try self.parseExpr(Precedence.lowest, depth);
             try self.nextToken();
-            if (self.cur.typ != .Semi) try self.addError(self.cur.line, "expected \";\" at end of compound assign statement. ");
-            try self.nextToken();
+            if (expect_semi) {
+                if (self.cur.typ != .Semi) try self.addError(self.cur.line, "expected \";\" at end of compound assign statement. ");
+                try self.nextToken();
+            }
             if (right) |r| return self.newStmt(left.line, .{ .compound_assign_stmt = .{ .op = op, .left = left, .right = r } });
             return null;
         }
-        try self.addError(self.cur.line, "expected \";\" or \"=\". ");
+        if (!expect_semi and self.cur.typ == .LBrace) {
+            // 三段式 step 的裸表达式，后面直接接 {
+        } else {
+            if (expect_semi) {
+                try self.addError(self.cur.line, "expected \";\" or \"=\". ");
+            } else {
+                try self.addError(self.cur.line, "expected \"{\" at end of for step. ");
+            }
+        }
         return self.newStmt(left.line, .{ .expr_stmt = left });
     }
 

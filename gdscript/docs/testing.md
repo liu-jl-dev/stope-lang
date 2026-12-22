@@ -41,23 +41,23 @@ Windows 上 Godot 没进 PATH 就写全路径（本机是 mono 版，装在 C �
 > `.godot/global_script_class_cache.cfg`：删掉 `.godot/` 或全新拷贝也能直接跑测试
 > （2026-11-12 实测：无 `.godot/` 副本 3444 条断言全过）。
 
-### 当前结果（2026-11-12，零 `.godot/` 缓存实测）
+### 当前结果（2026-12-22 实测）
 
 ```
 ================ Stope GDScript 测试 ================
 [1/5] 词法分析
-  断言 620 条，失败 0 条
+  断言 680 条，失败 0 条
 [2/5] 语法分析
-  （语法累计）  断言 2029 条，失败 0 条
+  （语法累计）  断言 2271 条，失败 0 条
 [3/5] 编译器
-  断言 2717 条，失败 0 条
+  断言 3042 条，失败 0 条
 [4/5] STML
-  （STML 本组）  断言 3350 条，失败 0 条
+  （STML 本组）  断言 3675 条，失败 0 条
 [5/5] 执行器
-  （执行器本组）  断言 3444 条，失败 0 条
+  （执行器本组）  断言 3769 条，失败 0 条
 ====================================================
-全部通过：共 3444 条断言
-  （其中词法组 620 条；词法+语法+编译器 2717 条；STML 3350 条；执行器 94 条）
+全部通过：共 3769 条断言
+  （其中词法组 680 条；词法+语法+编译器 3042 条；STML 3675 条；执行器 94 条）
 ```
 
 > 第 2/3 行打印的是**累计值**，不是本组条数（历史如此）。
@@ -74,8 +74,8 @@ gdscript/test/
   test_stml.gd        STML 词法 + 语法
   test_vm.gd          执行器（**没有** golden 数据，见 §3.4）
   data/
-    golden_lex.txt      155 条 · 词法
-    golden.txt          229 条 · 语法 + 编译器共用
+    golden_lex.txt      170 条 · 词法
+    golden.txt          249 条 · 语法 + 编译器共用
     golden_binarr.txt    86 条 · 二进制数组 + 常量折叠
     stml_cases.txt      126 条 · STML **用例清单**（两侧共用）
     golden_stml.txt     126 条 · STML 期望值（由清单 dump）
@@ -110,10 +110,10 @@ C++），GDScript 只负责产出同格式文本，再逐字段比对。手推�
 
 | 组 | 数据文件 | 比对字段 | 条数 × 字段 |
 | --- | --- | --- | --- |
-| 词法 | `golden_lex.txt` | `TOKS` `LEXEMES` `ERRN` `ERRS` | 155 × 4 = 620 |
-| 语法 | `golden.txt` | `SHAPE` `LINES` `PERR` `LEXERR` `PERRS` `LEXERRS` | 195 × 6 = 1170 |
+| 词法 | `golden_lex.txt` | `TOKS` `LEXEMES` `ERRN` `ERRS` | 170 × 4 = 680 |
+| 语法 | `golden.txt` | `SHAPE` `LINES` `PERR` `LEXERR` `PERRS` `LEXERRS` | 249 × 6 = 1494 |
 | 语法（附加） | `golden_binarr.txt` | 整行（`BA` / `FB` / `FU` 三种记录） | 86 |
-| 编译器 | `golden.txt` | `CMP` `OUT` `CERRS` | 195 × 3 = 585 |
+| 编译器 | `golden.txt` | `CMP` `OUT` `CERRS` | 249 × 3 = 747 |
 | STML 词法 | `golden_stml.txt` | `TOKS` `LEXS` `ERRN` `ERRS` | 62 × 4 = 248 |
 | STML 语法 | `golden_stml.txt` | `SHAPE` `RESULT` `ERRN` `ERRS` `LEXERRN` `LEXERRS` | 59 × 6 = 354 |
 | 反汇编 | `golden_disasm.txt` | `DIS`（整段，逐字节） | 12 |

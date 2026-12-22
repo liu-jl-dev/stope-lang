@@ -40,7 +40,13 @@ function scope_context.FileScope()
 end
 
 function scope_context.WhileScope()
-    return { type = "while", start_index = 0, break_indices = {} }
+    return {
+        type = "while",
+        start_index = 0,
+        break_indices = {},
+        continue_indices = {}, -- OQ-13：continue 占位，末尾回填 step / next
+        exit_cleanup = {},     -- OQ-13：整环退出清理原始指令片段
+    }
 end
 
 -- 是名字作用域（BlockScope 与 FileScope 都算）？

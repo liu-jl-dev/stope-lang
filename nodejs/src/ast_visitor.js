@@ -10,7 +10,7 @@
 // 三个裸基类本来就没有表项，它们在错误恢复路径上出现，visit() 直接跳过）。
 
 import { TokenType } from './token.js'
-import { NodeType } from './ast.js'
+import { NodeType, ForKind } from './ast.js'
 
 // NodeType -> 方法名，等价于 C++ 的 ASTVisitor::visitMap
 const visitMap = {
@@ -25,6 +25,7 @@ const visitMap = {
   [NodeType.WhileStmt]: 'onVisitWhileStmt',
   [NodeType.AssignStmt]: 'onVisitAssignStmt',
   [NodeType.CompoundAssignStmt]: 'onVisitCompoundAssignStmt',
+  [NodeType.ForStmt]: 'onVisitForStmt',
   [NodeType.BreakStmt]: 'onVisitBreakStmt',
   [NodeType.ContinueStmt]: 'onVisitContinueStmt',
   [NodeType.DeferStmt]: 'onVisitDeferStmt',
@@ -99,6 +100,16 @@ class ASTVisitor {
   }
   onVisitWhileStmt(s) {
     this.visit(s.cond) // 条件可省（while { }），visit(null) 自己会返回
+    this.visit(s.prog)
+  }
+  onVisitForStmt(s) {
+    if (s.kind === ForKind.Classic) {
+      this.visit(s.init)
+      this.visit(s.cond)
+      this.visit(s.step)
+    } else {
+      this.visit(s.expr)
+    }
     this.visit(s.prog)
   }
   onVisitCompoundAssignStmt(s) {

@@ -98,7 +98,7 @@ ident = ( letter | "_" ) { letter | digit | "_" } { ":" ( letter | "_" ) { lette
 | --- | --- |
 | 字面量 | `null` `false` `true` |
 | 逻辑/算术运算符 | `not`（同 `!`）`and`（同 `&&`）`or`（同 `\|\|`）`idiv`（整除） |
-| 控制流 | `if` `elif` `else` `while` `break` `continue` `defer` |
+| 控制流 | `if` `elif` `else` `while` `for` `in` `break` `continue` `defer` |
 | 声明 | `let` `export` |
 | 返回 | `return` |
 | 参数 | `args`（按下标取参数）`argc`（参数个数） |
@@ -220,6 +220,7 @@ statement      = empty_stmt
                | block_stmt
                | if_stmt
                | while_stmt
+               | for_stmt
                | break_stmt
                | continue_stmt
                | defer_stmt
@@ -235,6 +236,10 @@ if_stmt        = "if" expr "{" program "}"
                  { "elif" expr "{" program "}" }
                  [ "else" "{" program "}" ] ;
 while_stmt     = "while" [ expr ] "{" program "}" ;
+for_stmt       = "for" ( [ for_init ] ";" [ expr ] ";" [ expr ]
+                       | ident "in" expr
+                       | [ expr ] ) "{" program "}" ;
+for_init       = "let" ident [ "=" expr ] | expr ;
 break_stmt     = "break" ";" ;
 continue_stmt  = "continue" ";" ;
 defer_stmt     = "defer" statement ;
@@ -344,6 +349,28 @@ while { a; }        // 条件省略 = 无限循环
 （如 `while false {…}`、`while 0.0 {…}`）→ 整环消除，体一次都不执行；
 常量真（如 `while true {…}`）→ 折叠为无条件循环——与 `while { }` 等价，
 其后语句按不可达处理（体里有 `break` 则不算死循环）。
+
+#### `for`
+
+```stope
+for { a; }                      // 无限循环，等同 while { }
+for a < 10 { a; }               // 等同 while a < 10 { }
+for let i = 0; i < 3; i += 1 { a; }   // C 风格三段式
+for x in xs { a; }              // 迭代器协议
+```
+
+前两种是 `while` 的**语法别名**：AST、`Program` 字节完全一致。三段式的 `init` / `cond` /
+`step` 三段均可省，`cond` 省略视为 true，`step` 省略则无推进动作；`init` 声明的变量只在
+循环包装块内可见。`continue` 仍会执行 `step` 再回条件判断。
+
+`for ident in expr` 沿用 [前缀成员访问](member-sugar.md) 的同构模式：编译器按 `IteratorConfig`
+（默认前缀 `__iter:`）拼出五个隐式导出宿主函数 `__iter:create` / `at_end` / `value` / `next` /
+`delete`，由宿主解释迭代器语义，语言不定义对象模型。循环变量是每轮重新绑定的局部槽；
+body 顶层不可再声明同名 `let`。只支持单标识符，不做多目标解构。完整契约、控制流清理次序
+与降级骨架见 [`for-loop.md`](for-loop.md)。
+
+`for` 与 `in` 都是新关键字（0.x 次版本兼容承诺内的不兼容变更）：旧代码里把它们当标识符
+会解析失败。
 
 #### `break` / `continue`
 
@@ -628,6 +655,8 @@ export main;           export a, b;
 // 控制流
 if c { } elif c2 { } else { }
 while { }              while c { }
+for { }                for c { }
+for let i=0; i<3; i+=1 { }   for x in xs { }
 break;                 continue;
 { }                    // 块
 defer a = 1;           defer { cleanup(); }   // 退出结算（块作用域，LIFO）

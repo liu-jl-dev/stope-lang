@@ -58,6 +58,8 @@ pub const TokenType = enum(u8) {
     ModAssign,
     IDivAssign,
     PowAssign,
+    For,
+    In,
 };
 
 const type_names = [_][]const u8{
@@ -68,7 +70,7 @@ const type_names = [_][]const u8{
     "Else", "Let", "Return", "While", "Break", "Continue", "Defer", "Null",
     "False", "True", "Args", "Argc", "Export", "Custom", "Dot",
     "AddAssign", "SubAssign", "MulAssign", "DivAssign",
-    "ModAssign", "IDivAssign", "PowAssign",
+    "ModAssign", "IDivAssign", "PowAssign", "For", "In",
 };
 
 pub fn typeName(t: TokenType) []const u8 {

@@ -80,12 +80,12 @@ nodejs/test/
 
 | 文件 | 条数 | 谁用 |
 | --- | --- | --- |
-| `golden.txt` | 195 | 语法 + 编译器共用（各取自己的字段） |
+| `golden.txt` | 249 | 语法 + 编译器共用（各取自己的字段） |
 | `golden_binarr.txt` | 86 | 二进制数组 + 折叠矩阵 |
 | `stml_cases.txt` | 121 | STML **用例清单**（四方共用） |
 | `golden_stml.txt` | 121 | STML 期望值（由清单 dump） |
 | `golden_disasm.txt` | 12 | 反汇编完整输出 |
-| `golden_lex.txt` | 164 | ⚠ **本实现不读**，见 §3.2 |
+| `golden_lex.txt` | 170 | ⚠ **本实现不读**，见 §3.2 |
 
 生成这些 `*.txt` 的探针在 `cpp/tools/`（`golden.cpp`、`golden_binarr.cpp`、
 `golden_stml.cpp`、`golden_disasm.cpp`），由 CMake 的 `gen-golden` target 编译运行（§3.4）。
@@ -137,7 +137,7 @@ GD 是 `test_util.gd` 的 `dump_program`，C# 是 `Data.DumpProgram`，本实现
 [`lexer-test-plan.md`](lexer-test-plan.md) §3。
 
 这是历史形成的：那时还没有 `golden_lex.txt`，而 GD（620 条）与 C#（620 条）后来都改成了
-读那份数据。**所以 `golden_lex.txt` 的 155 条在本实现里没被跑** —— 想接上去的话，
+读那份数据。**所以 `golden_lex.txt` 的 170 条在本实现里没被跑** —— 想接上去的话，
 照 `parser.test.js` 的写法加一个 `describe` 即可，但要留意三件事：
 
 1. `golden_lex.txt` 的 `TOKS` / `LEXEMES` / `ERRS` **不做二次转义**（`unescapeValues: false`）；
@@ -198,8 +198,8 @@ VM 不是标准，错误串前缀各实现自定（nodejs 是 `<i>: msg`，GD �
 | 计划 | 覆盖 |
 | --- | --- |
 | [lexer-test-plan.md](lexer-test-plan.md) | 本实现词法的用例清单（87 条）；`golden_lex.txt` 未接，见 §3.2 |
-| [../../docs/zh-cn/parser-test-plan.md](../../docs/zh-cn/parser-test-plan.md) | 语句、表达式与字面量、优先级、调用 / 索引 / 括号、自定义指令、行号、错误恢复、折叠（`golden.txt` 239 条）+ 深度 8 条 |
-| [../../docs/zh-cn/compiler-test-plan.md](../../docs/zh-cn/compiler-test-plan.md) | `CM-01…CM-72` + `DF-01…DF-15` + `CF-01…CF-08`（`golden.txt` 239 条）+ 作用域 / 清空输出补测 |
+| [../../docs/zh-cn/parser-test-plan.md](../../docs/zh-cn/parser-test-plan.md) | 语句、表达式与字面量、优先级、调用 / 索引 / 括号、自定义指令、行号、错误恢复、折叠（`golden.txt` 249 条）+ 深度 8 条 |
+| [../../docs/zh-cn/compiler-test-plan.md](../../docs/zh-cn/compiler-test-plan.md) | `CM-01…CM-72` + `DF-01…DF-15` + `CF-01…CF-08`（`golden.txt` 249 条）+ 作用域 / 清空输出补测 |
 | [../../docs/zh-cn/stml-test-plan.md](../../docs/zh-cn/stml-test-plan.md) | §4 全部 126 条：词法 62 条 + 语法 64 条 |
 
 外加两组不在任何计划里的：`disasm.test.js` 的 5 条单测（其中一条专门锁
@@ -208,7 +208,7 @@ VM 不是标准，错误串前缀各实现自定（nodejs 是 `<i>: msg`，GD �
 
 **没有覆盖的**：
 
-- **`golden_lex.txt` 的 155 条**（§3.2）；
+- **`golden_lex.txt` 的 170 条**（§3.2）；
 - **指令表查重**（GD 侧 `test_compiler.gd` 的 `_check_dup` 锁了 `addCustomOpcode`
   遇同名返回 `DuplicateWithBuiltinOpcode` 且不插入，本实现没有对应用例）；
 - **执行器的全指令覆盖**（只覆盖了容易出错的语义，不是每条 opcode 都有对拍用例）；

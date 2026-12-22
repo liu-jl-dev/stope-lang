@@ -13,6 +13,7 @@
 //      Assign），这里用 assertNoIdentifierLeft() 把这条约束钉住。
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -75,7 +76,8 @@ struct VmResult {
 
 // 编译 + 执行，结果写进调用方提供的 r（避免返回不可移动的对象）。
 // ProgramConstants 需要 Allocator，故用 unique_ptr 保证析构顺序。
-inline void runSrc(std::u16string src, VmResult& r) {
+inline void runSrc(std::u16string src, VmResult& r,
+                   const std::function<void(BasicVM::State&)>& setup = {}) {
   Lexer lexer(src);
   Parser parser(lexer);
   AST::Prog tree;
@@ -106,6 +108,8 @@ inline void runSrc(std::u16string src, VmResult& r) {
       v.data.hostFuncPtr = nullptr;
     }
   }
+  if (setup)
+    setup(state);
 
   VmNoArgs noargs;
   state.SetArguments(noargs);
@@ -305,6 +309,7 @@ inline std::string vmDetail(const VmResult& r) {
   d += " retType=" + std::to_string(static_cast<int>(r.retType));
   d += " retInt=" + std::to_string(r.retInt);
   d += " stackLeft=" + std::to_string(r.stackLeft);
+  d += " i=" + std::to_string(r.finalI);
   if (!r.retStr.empty())
     d += " retStr=[" + r.retStr + "]";
   for (auto& e : r.compileErrors)

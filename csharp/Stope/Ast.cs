@@ -41,6 +41,7 @@ public enum AstNodeType
     CustomOpcodeExpr = 28,
     MemberExpr = 29,
     CompoundAssignStmt = 30, // OQ-14
+    ForStmt = 31,            // OQ-13
 }
 
 /// <summary>10 档优先级，与 <c>cpp/include/stope/common.hpp</c> 的 <c>OpPrecedence</c> 同序同值。</summary>
@@ -253,6 +254,25 @@ public sealed class AssignStmt : Stmt
 
     public override string ToStr(int level = 0) =>
         Shape.Indent(level) + Text.Of(LeftExpr) + " = " + Text.Of(RightExpr) + ";\n";
+}
+
+public enum ForKind { Classic, In }
+
+/// <summary>OQ-13：for 语句中性节点；前两种写法在 Parser 折成 WhileStmt。</summary>
+public sealed class ForStmt : Stmt
+{
+    public ForKind Kind = ForKind.Classic;
+    public Stmt? Init;
+    public Expr? Cond;
+    public Stmt? Step;
+    public string Ident = "";
+    public Expr? Expr;
+    public Prog Prog = new();
+
+    public ForStmt(int line = -1) : base(AstNodeType.ForStmt, line) { }
+
+    public override string ToStr(int level = 0) =>
+        Shape.Indent(level) + "for ... " + Prog.ToStr(level);
 }
 
 public sealed class BreakStmt : Stmt

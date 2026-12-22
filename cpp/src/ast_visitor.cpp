@@ -24,6 +24,7 @@ const std::unordered_map<AST::NodeType, ASTVisitor::VisitNodeFunc>
         {AST::NodeType::BlockStmt, visitBlockStmt},
         {AST::NodeType::IfStmt, visitIfStmt},
         {AST::NodeType::WhileStmt, visitWhileStmt},
+        {AST::NodeType::ForStmt, visitForStmt},
         {AST::NodeType::AssignStmt, visitAssignStmt},
         {AST::NodeType::CompoundAssignStmt, visitCompoundAssignStmt},
         {AST::NodeType::BreakStmt, visitBreakStmt},
@@ -78,6 +79,10 @@ void ASTVisitor::visitIfStmt(ASTVisitor& visitor, AST::Node* n) {
 
 void ASTVisitor::visitWhileStmt(ASTVisitor& visitor, AST::Node* n) {
   visitor.onVisitWhileStmt((AST::WhileStmt*)n);
+}
+
+void ASTVisitor::visitForStmt(ASTVisitor& visitor, AST::Node* n) {
+  visitor.onVisitForStmt((AST::ForStmt*)n);
 }
 
 void ASTVisitor::visitAssignStmt(ASTVisitor& visitor, AST::Node* n) {

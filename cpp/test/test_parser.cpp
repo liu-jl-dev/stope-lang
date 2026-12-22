@@ -45,9 +45,10 @@ int main() {
   runFlowTests();
   runFoldTests();
 
-  // NodeType 覆盖率：30 个枚举里 Node / Stmt 两个基类不会作为节点产生，
-  // 可产生的是 28 个（含失败路径的裸 Expr、BlockStmt 内的 Prog、OQ-14 的 CompoundAssignStmt）。
-  const int totalTypes = 28;
+  // NodeType 覆盖率：32 个枚举里 Node / Stmt 两个基类不会作为节点产生，
+  // 可产生的是 30 个（含失败路径的裸 Expr、BlockStmt 内的 Prog、
+  // OQ-14 的 CompoundAssignStmt 与 OQ-13 的 ForStmt）。
+  const int totalTypes = 30;
   printf("\n== NodeType 覆盖: %zu/%d", g_seenNodeTypes.size(), totalTypes);
   if (g_seenNodeTypes.size() < static_cast<size_t>(totalTypes)) {
     printf("  缺失:");

@@ -59,8 +59,10 @@ type FileScope struct{ BlockScope }
 
 // WhileScope 循环作用域：不参与名字查找（findIdentHost 只认 BlockScope）。
 type WhileScope struct {
-	StartIndex   int   // continue 跳回这里（循环开头）
-	BreakIndices []int // 待回填的 break 跳转目标（code 中的操作数位置）
+	StartIndex      int   // continue 跳回这里（while）/ step 起点（for）
+	BreakIndices    []int // 待回填的 break 跳转目标（code 中的操作数位置）
+	ContinueIndices []int // 待回填的 continue 跳转目标（OQ-13：while→循环头，for→step/next）
+	ExitCleanup     []int // 整环清理字节码片段（OQ-13：__iter:delete），break/return 时拼接
 }
 
 func (*WhileScope) isScope() {}
@@ -174,8 +176,9 @@ func (m *StackSizeManager) converge(depth int) { m.size = depth }
 // ---------------- `.` 取成员的两种语法糖（OQ-11）----------------
 
 // MemberAccessMode 降级模式：
-//   MemberSubscript：a.m → a["m"]，即 At(a, String("m"))
-//   MemberPrefix   ：a.m → __obj:at:m[a]，即 At(Ident("__obj:at:m"), a)
+//
+//	MemberSubscript：a.m → a["m"]，即 At(a, String("m"))
+//	MemberPrefix   ：a.m → __obj:at:m[a]，即 At(Ident("__obj:at:m"), a)
 type MemberAccessMode int
 
 const (
@@ -194,6 +197,16 @@ func DefaultMemberAccess() MemberAccessConfig {
 	return MemberAccessConfig{Mode: MemberSubscript, Prefix: "__obj:at:"}
 }
 
+// IteratorConfig OQ-13：for-in 降级用的宿主函数前缀（与 memberAccess 对齐）。
+type IteratorConfig struct {
+	Prefix string
+}
+
+// DefaultIterator 默认前缀 "__iter:"。
+func DefaultIterator() IteratorConfig {
+	return IteratorConfig{Prefix: "__iter:"}
+}
+
 // ---------------- 编译器 ----------------
 
 // Compiler Compiler(custom) → Compile 把 AST 写进一个 Program。
@@ -202,11 +215,13 @@ type Compiler struct {
 	CustomOpcodes *CustomOpcodeConfig
 	// MemberAccess `.` 的语法糖配置（默认 Subscript）。
 	MemberAccess MemberAccessConfig
+	// Iterator OQ-13 for-in 降级用的宿主函数前缀（默认 "__iter:"）。
+	Iterator     IteratorConfig
 	Errors       []string
-	varAlloc      *VariableAllocator
-	stackSizeMgr  *StackSizeManager
-	scopeStack    []Scope
-	curLine       int
+	varAlloc     *VariableAllocator
+	stackSizeMgr *StackSizeManager
+	scopeStack   []Scope
+	curLine      int
 	// 声明序号：declareLocal / declareExported（非隐式）时递增，跨 scope 可比。
 	// defer 的冻结名字绑定靠它判定「在 defer 之后才声明」。
 	declCounter int
@@ -222,7 +237,7 @@ type Compiler struct {
 
 // NewCompiler 构造。尾部可选参数 memberAccess：不传时用默认配置。
 func NewCompiler(custom *CustomOpcodeConfig, memberAccess ...MemberAccessConfig) *Compiler {
-	c := &Compiler{CustomOpcodes: custom, MemberAccess: DefaultMemberAccess(), curLine: -1}
+	c := &Compiler{CustomOpcodes: custom, MemberAccess: DefaultMemberAccess(), Iterator: DefaultIterator(), curLine: -1}
 	if len(memberAccess) > 0 {
 		c.MemberAccess = memberAccess[0]
 	}
@@ -235,13 +250,15 @@ func (c *Compiler) Reset(custom *CustomOpcodeConfig, memberAccess ...MemberAcces
 	c.Errors = nil
 	c.CustomOpcodes = custom
 	c.MemberAccess = DefaultMemberAccess()
+	c.Iterator = DefaultIterator()
 	if len(memberAccess) > 0 {
 		c.MemberAccess = memberAccess[0]
 	}
 }
 
 // 成员函数式设置：配置入口不随新配置项增长。
-func (c *Compiler) SetMemberAccess(ma MemberAccessConfig) { c.MemberAccess = ma }
+func (c *Compiler) SetMemberAccess(ma MemberAccessConfig)       { c.MemberAccess = ma }
+func (c *Compiler) SetIteratorConfig(it IteratorConfig)         { c.Iterator = it }
 func (c *Compiler) SetCustomOpcodes(custom *CustomOpcodeConfig) { c.CustomOpcodes = custom }
 
 // Compile 编译 ast，结果直接写进 out。
@@ -525,6 +542,8 @@ func (c *Compiler) visit(n Node) {
 		c.visitIfStmt(e)
 	case *WhileStmt:
 		c.visitWhileStmt(e)
+	case *ForStmt:
+		c.visitForStmt(e)
 	case *AssignStmt:
 		c.visitAssignStmt(e)
 	case *CompoundAssignStmt:
@@ -707,6 +726,10 @@ func (c *Compiler) visitReturnStmt(s *ReturnStmt) {
 			c.spliceDefers(&b.BlockScope)
 		case *BlockScope:
 			c.spliceDefers(b)
+		case *WhileScope:
+			// OQ-13：整环清理挂在 WhileScope 这一层，按作用域由内向外结算——
+			// 体块 defer 之后、外层 defer 之前，正好是 __iter:delete 的位置。
+			c.spliceExitCleanup(b)
 		}
 	}
 	for _, e := range s.Exprs {
@@ -888,6 +911,9 @@ func (c *Compiler) visitWhileStmt(s *WhileStmt) {
 	for _, pos := range ws.BreakIndices {
 		c.patchIndex(pos, c.codeSize())
 	}
+	for _, pos := range ws.ContinueIndices {
+		c.patchIndex(pos, ws.StartIndex) // 普通 while 仍是循环头；产物不变
+	}
 	// 条件可省。无条件时必须跳过回填，否则会把第 0 条指令改成跳转目标。
 	if caseGotoEndPos >= 0 {
 		c.patchIndex(caseGotoEndPos, c.codeSize())
@@ -918,14 +944,188 @@ func (c *Compiler) visitCompoundAssignStmt(s *CompoundAssignStmt) {
 	// OQ-14：左值只求值一次。ref + Load + rhs + Op + Assign。
 	if id, ok := s.LeftExpr.(*IdentExpr); ok {
 		idx := c.identSlot(id.Ident)
-		c.emitOp(OpPushId); c.emitIndex(idx); c.stackSizeMgr.inc(1)
+		c.emitOp(OpPushId)
+		c.emitIndex(idx)
+		c.stackSizeMgr.inc(1)
 	} else {
 		c.visit(s.LeftExpr)
 	}
-	c.emitOp(OpLoad); c.stackSizeMgr.inc(1)
+	c.emitOp(OpLoad)
+	c.stackSizeMgr.inc(1)
 	c.visit(s.RightExpr)
-	c.emitOp(compoundAssignOpcode(s.Op)); c.stackSizeMgr.dec(1)
-	c.emitOp(OpAssign); c.stackSizeMgr.dec(2)
+	c.emitOp(compoundAssignOpcode(s.Op))
+	c.stackSizeMgr.dec(1)
+	c.emitOp(OpAssign)
+	c.stackSizeMgr.dec(2)
+}
+
+// ==================== OQ-13：for 语句降级 ====================
+
+// emitPushedSlot 压入一个变量的【值】（PushValue）：宿主函数/实参都按值传。
+func (c *Compiler) emitPushedSlot(idx int) {
+	c.emitOp(OpPushValue)
+	c.emitIndex(idx)
+	c.stackSizeMgr.inc(1)
+}
+
+// emitHostCall 调用宿主函数：callee + n 个实参换成 1 个返回值，净弹 n 个。
+func (c *Compiler) emitHostCall(callee int, args []int) {
+	c.emitPushedSlot(callee)
+	for _, arg := range args {
+		c.emitPushedSlot(arg)
+	}
+	c.emitOp(OpCall)
+	c.emitIndex(len(args))
+	c.stackSizeMgr.dec(len(args))
+}
+
+// makeCleanupOps 构造整环清理片段（delete(iter) + Pop），栈效应净 0。
+func makeCleanupOps(callee, iterIdx int) []int {
+	return []int{
+		int(OpPushValue), callee,
+		int(OpPushValue), iterIdx,
+		int(OpCall), 1,
+		int(OpPop),
+	}
+}
+
+// ensureImplicitExport 若名字未登记则作为隐式导出分配到文件作用域（不回收）。
+func (c *Compiler) ensureImplicitExport(name string) int {
+	fs := c.fileScope()
+	if idx, ok := fs.IdMap[name]; ok {
+		return idx
+	}
+	idx := c.varAlloc.newUniqueVar(name)
+	c.declareExported(name, idx, true)
+	return idx
+}
+
+// spliceExitCleanup 在退出点就地拼接 WhileScope 的整环清理字节码。
+func (c *Compiler) spliceExitCleanup(ws *WhileScope) {
+	c.prog.Opcodes = append(c.prog.Opcodes, ws.ExitCleanup...)
+}
+
+func (c *Compiler) visitForStmt(s *ForStmt) {
+	ws := c.pushWhileScope()
+	wrapper := c.pushBlockScope() // init / 迭代器槽的外层块
+	iterIdx := -1
+	create, atEnd, value, next, del := -1, -1, -1, -1, -1
+
+	if s.Kind == ForIn {
+		p := c.Iterator.Prefix
+		create = c.ensureImplicitExport(p + "create")
+		atEnd = c.ensureImplicitExport(p + "at_end")
+		value = c.ensureImplicitExport(p + "value")
+		next = c.ensureImplicitExport(p + "next")
+		del = c.ensureImplicitExport(p + "delete")
+		// 迭代器用内部槽：不进 IdMap，用户源码引用不到。
+		iterIdx = c.varAlloc.newVar()
+		// Assign 要的是 [ref, value]：先压迭代器槽的 ref，再让 create 结果落在栈顶。
+		c.emitOp(OpPushId)
+		c.emitIndex(iterIdx)
+		c.stackSizeMgr.inc(1)
+		c.emitHostCall(create, nil)
+		c.emitOp(OpAssign)
+		c.stackSizeMgr.dec(2)
+		// 整环清理片段：正常结束 / break / return 三处拼接。
+		ws.ExitCleanup = makeCleanupOps(del, iterIdx)
+	} else if s.Init != nil {
+		c.visit(s.Init)
+	}
+
+	ws.StartIndex = c.codeSize()
+	condPos := -1
+	if s.Kind == ForIn {
+		c.emitHostCall(atEnd, []int{iterIdx})
+		// at_end 为真 = 耗尽；If 是「假才跳」，故先取反再跳 loopEnd。
+		c.emitOp(OpNot)
+		c.emitOp(OpIf)
+		c.stackSizeMgr.dec(1)
+		condPos = c.emitPlaceholder()
+	} else if s.Cond != nil {
+		c.visit(s.Cond)
+		c.emitOp(OpIf)
+		c.stackSizeMgr.dec(1)
+		condPos = c.emitPlaceholder()
+	}
+
+	savedSawBreak := c.sawBreak
+	c.sawBreak = false
+	if s.Kind == ForIn {
+		// 循环变量绑在体块内：编译期一个槽，运行期每轮 Assign 覆盖。
+		bs := c.pushBlockScope()
+		varIdx := c.varAlloc.newVar()
+		if _, dup := bs.IdMap[s.Ident]; dup {
+			c.error(s.Line_, "duplicate declaration of '"+s.Ident+"'. ")
+			c.varAlloc.freeVar(varIdx)
+			varIdx = -1
+		} else {
+			c.declareLocal(bs, s.Ident, varIdx)
+			c.emitOp(OpPushId)
+			c.emitIndex(varIdx)
+			c.stackSizeMgr.inc(1)
+			c.emitHostCall(value, []int{iterIdx})
+			c.emitOp(OpAssign)
+			c.stackSizeMgr.dec(2)
+		}
+		c.visit(s.Prog)
+		if !c.stmtTerminates {
+			c.spliceDefers(bs)
+		}
+		bs.Defers = nil
+		c.popScope()
+		for _, idx := range bs.IdMap {
+			c.varAlloc.freeVar(idx)
+		}
+	} else {
+		c.visitBodyAsBlock(s.Prog)
+	}
+	bodyTerm := c.stmtTerminates
+	bodySawBreak := c.sawBreak
+	c.sawBreak = savedSawBreak
+
+	// step / next 必须发射两种路径：正常落到循环尾，或 continue 跳进来。
+	// 体终止但存在 continue 时也要发，否则 continue 会跳到空片段里。
+	emitStep := !bodyTerm || len(ws.ContinueIndices) > 0
+	stepStart := c.codeSize()
+	if emitStep {
+		if s.Kind == ForIn {
+			c.emitHostCall(next, []int{iterIdx})
+			c.emitOp(OpPop)
+			c.stackSizeMgr.dec(1)
+		} else if s.Step != nil {
+			c.visit(s.Step)
+		}
+		c.emitOp(OpGoTo)
+		c.emitIndex(ws.StartIndex)
+	}
+	for _, pos := range ws.ContinueIndices {
+		if emitStep {
+			c.patchIndex(pos, stepStart)
+		} else {
+			c.patchIndex(pos, ws.StartIndex)
+		}
+	}
+
+	loopEnd := c.codeSize()
+	c.prog.Opcodes = append(c.prog.Opcodes, ws.ExitCleanup...)
+	for _, pos := range ws.BreakIndices {
+		c.patchIndex(pos, loopEnd)
+	}
+	if condPos >= 0 {
+		c.patchIndex(condPos, loopEnd)
+	}
+
+	// for-in 的 at_end 是可退出的条件，所以永不算死循环；三段式与 while 同。
+	c.stmtTerminates = s.Kind == ForClassic && s.Cond == nil && !bodySawBreak
+	c.popScope() // wrapper
+	for _, idx := range wrapper.IdMap {
+		c.varAlloc.freeVar(idx)
+	}
+	if iterIdx >= 0 {
+		c.varAlloc.freeVar(iterIdx)
+	}
+	c.popScope() // WhileScope
 }
 
 func (c *Compiler) visitBreakStmt(s *BreakStmt) {
@@ -984,7 +1184,9 @@ func (c *Compiler) visitContinueStmt(s *ContinueStmt) {
 		}
 	}
 	c.emitOp(OpGoTo)
-	c.emitIndex(c.scopeStack[wi].(*WhileScope).StartIndex)
+	// OQ-13：目标由循环末尾回填（while → 循环头，for → step / next）。
+	ws := c.scopeStack[wi].(*WhileScope)
+	ws.ContinueIndices = append(ws.ContinueIndices, c.emitPlaceholder())
 	c.stmtTerminates = true
 }
 
@@ -1189,13 +1391,20 @@ func bytesEqual(a, b []byte) bool {
 
 func compoundAssignOpcode(op TokenType) Opcode {
 	switch op {
-	case TAddAssign: return OpAdd
-	case TSubAssign: return OpSub
-	case TMulAssign: return OpMul
-	case TDivAssign: return OpDiv
-	case TModAssign: return OpMod
-	case TIDivAssign: return OpIDiv
-	default: return OpPow
+	case TAddAssign:
+		return OpAdd
+	case TSubAssign:
+		return OpSub
+	case TMulAssign:
+		return OpMul
+	case TDivAssign:
+		return OpDiv
+	case TModAssign:
+		return OpMod
+	case TIDivAssign:
+		return OpIDiv
+	default:
+		return OpPow
 	}
 }
 

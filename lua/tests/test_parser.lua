@@ -46,7 +46,7 @@ local function run(rep)
         return
     end
     rep.case_count = #cases
-    rep:check_int("golden.txt", "用例数", 239, #cases)
+    rep:check_int("golden.txt", "用例数", 249, #cases)
     for _, rec in ipairs(cases) do
         local cid = rec.ID or ""
         local got = run_case(rec)

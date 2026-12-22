@@ -20,6 +20,7 @@ public final class Lexer {
         Map.entry("if", TokenType.If), Map.entry("elif", TokenType.Elif),
         Map.entry("else", TokenType.Else), Map.entry("let", TokenType.Let),
         Map.entry("return", TokenType.Return), Map.entry("while", TokenType.While),
+        Map.entry("for", TokenType.For), Map.entry("in", TokenType.In),
         Map.entry("break", TokenType.Break), Map.entry("continue", TokenType.Continue),
         Map.entry("defer", TokenType.Defer), Map.entry("null", TokenType.Null),
         Map.entry("false", TokenType.False_), Map.entry("true", TokenType.True_),

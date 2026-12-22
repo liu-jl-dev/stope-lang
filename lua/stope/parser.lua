@@ -108,6 +108,8 @@ function Parser:parse_stmt_dispatch(depth)
         return self:parse_if_stmt(depth)
     elseif t == T.While then
         return self:parse_while_stmt(depth)
+    elseif t == T.For then
+        return self:parse_for_stmt(depth)
     elseif t == T.Break then
         return self:parse_break_stmt(depth)
     elseif t == T.Continue then
@@ -342,6 +344,78 @@ function Parser:parse_while_stmt(depth)
     return stmt
 end
 
+function Parser:parse_for_stmt(depth)
+    if self.aborted then return nil end
+    local line = self.cur_token.line
+    local stmt = ast.ForStmt(line)
+    self:next_token() -- 跳过 for
+    local three_part = false
+
+    if self.cur_token.type == T.Ident and self.peek_token.type == T.In then
+        stmt.kind = ast.ForKind.In
+        stmt.ident = self.cur_token.parsed
+        self:next_token() -- 到 in
+        self:next_token() -- 到 expr 起点
+        stmt.expr = self:parse_expr(P.Lowest, depth)
+        self:next_token() -- 到 {
+    else
+        stmt.kind = ast.ForKind.Classic
+        if self.cur_token.type == T.LBrace then
+            -- for { }
+        elseif self.cur_token.type == T.Let then
+            stmt.init = self:parse_let_stmt(depth)
+            if self.cur_token.type == T.Semi then self:next_token() end
+            three_part = true
+        elseif self.cur_token.type == T.Semi then
+            self:next_token()
+            three_part = true
+        else
+            local first = self:parse_expr(P.Lowest, depth)
+            if first == nil then return nil end
+            self:next_token()
+            if self.cur_token.type == T.Semi then
+                local s = ast.ExprStmt(first.line)
+                s.expr = first
+                stmt.init = s
+                self:next_token()
+                three_part = true
+            else
+                stmt.cond = first
+            end
+        end
+        if three_part then
+            if self.cur_token.type ~= T.Semi then
+                stmt.cond = self:parse_expr(P.Lowest, depth)
+            end
+            self:next_token()
+            if self.cur_token.type == T.Semi then self:next_token() end
+            if self.cur_token.type ~= T.LBrace then
+                stmt.step = self:parse_expr_or_assign_stmt(depth, false)
+            end
+        end
+    end
+
+    if self.cur_token.type ~= T.LBrace then
+        self:error(self.cur_token.line, 'expected "{" in for statement. ')
+        return stmt
+    end
+    self:next_token()
+    stmt.prog = ast.Prog()
+    self:parse_prog(stmt.prog, false, depth + 1)
+    if self.cur_token.type ~= T.RBrace then
+        self:error(self.cur_token.line, 'expected "}" at end of for statement. ')
+        return stmt
+    end
+    self:next_token()
+    if not three_part and stmt.kind == ast.ForKind.Classic then
+        local w = ast.WhileStmt(line)
+        w.cond = stmt.cond
+        w.prog = stmt.prog
+        return w
+    end
+    return stmt
+end
+
 function Parser:parse_break_stmt(_depth)
     local stmt = ast.BreakStmt(self.cur_token.line)
     self:next_token() -- 跳过 break
@@ -369,14 +443,15 @@ local function is_compound_assign(t)
         or t == T.DivAssign or t == T.ModAssign or t == T.IDivAssign or t == T.PowAssign
 end
 
-function Parser:parse_expr_or_assign_stmt(depth)
+function Parser:parse_expr_or_assign_stmt(depth, expect_semi)
+    if expect_semi == nil then expect_semi = true end
     local left_expr = self:parse_expr(P.Lowest, depth)
     if left_expr == nil then
         return nil -- 超限中止：下面要读 left_expr.line
     end
-    self:next_token() -- 到达 = 或 ;
+    self:next_token() -- 到达 = / 复合赋值 / 分隔符
     if self.cur_token.type == T.Semi then
-        self:next_token() -- 跳过 ;
+        if expect_semi then self:next_token() end -- 跳过 ;
         local s = ast.ExprStmt(left_expr.line)
         s.expr = left_expr
         return s
@@ -385,11 +460,13 @@ function Parser:parse_expr_or_assign_stmt(depth)
         local a = ast.AssignStmt(left_expr.line)
         a.left_expr = left_expr
         a.right_expr = self:parse_expr(P.Lowest, depth)
-        self:next_token() -- 到达 ;
-        if self.cur_token.type ~= T.Semi then
-            self:error(self.cur_token.line, 'expected ";" at end of assign statement. ')
+        self:next_token() -- 到达 ; 或 {
+        if expect_semi then
+            if self.cur_token.type ~= T.Semi then
+                self:error(self.cur_token.line, 'expected ";" at end of assign statement. ')
+            end
+            self:next_token()
         end
-        self:next_token()
         return a
     end
     if is_compound_assign(self.cur_token.type) then
@@ -399,14 +476,21 @@ function Parser:parse_expr_or_assign_stmt(depth)
         a.op = op
         a.left_expr = left_expr
         a.right_expr = self:parse_expr(P.Lowest, depth)
-        self:next_token()
-        if self.cur_token.type ~= T.Semi then
-            self:error(self.cur_token.line, 'expected ";" at end of compound assign statement. ')
+        self:next_token() -- 到达 ; 或 {
+        if expect_semi then
+            if self.cur_token.type ~= T.Semi then
+                self:error(self.cur_token.line, 'expected ";" at end of compound assign statement. ')
+            end
+            self:next_token()
         end
-        self:next_token()
         return a
     end
-    self:error(self.cur_token.line, 'expected ";" or "=". ')
+    if not expect_semi and self.cur_token.type == T.LBrace then
+        -- 三段式 step 的裸表达式，后面直接接 {
+    else
+        self:error(self.cur_token.line, expect_semi
+            and 'expected ";" or "=". ' or 'expected "{" at end of for step. ')
+    end
     -- 不推进：当前 token 不是合法的语句边界，留给下一轮语句解析
     local s2 = ast.ExprStmt(left_expr.line)
     s2.expr = left_expr

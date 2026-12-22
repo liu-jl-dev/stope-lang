@@ -246,6 +246,70 @@ public final class Parser {
         return new WhileStmt(line, cond, p);
     }
 
+    /** OQ-13：for 四种写法。`for { }` / `for expr { }` 折叠成 WhileStmt。 */
+    private Stmt parseForStmt(int depth) {
+        if (aborted) return null;
+        int line = cur.line;
+        nextToken(); // 跳过 for
+        boolean threePart = false;
+        Ast.ForKind kind = Ast.ForKind.CLASSIC;
+        Stmt init = null, step = null;
+        Expr cond = null, expr = null;
+        String ident = "";
+
+        if (cur.typ == TokenType.Ident && peek.typ == TokenType.In) { // for ident in expr { }
+            kind = Ast.ForKind.IN;
+            ident = cur.parsed;
+            nextToken(); // 到 in
+            nextToken(); // 到 expr 起点
+            expr = parseExpr(Prec.lowest, depth);
+            nextToken(); // 到 {
+        } else {
+            if (cur.typ == TokenType.LBrace) {
+                // for { } —— 条件留空
+            } else if (cur.typ == TokenType.Let) {
+                init = parseLetStmt(depth); // 停在 `;`（有赋值分支）
+                if (cur.typ == TokenType.Semi) nextToken();
+                threePart = true;
+            } else if (cur.typ == TokenType.Semi) { // for ; ...
+                nextToken(); // 吃掉 init 空位
+                threePart = true;
+            } else {
+                Expr first = parseExpr(Prec.lowest, depth);
+                if (first == null) return null;
+                nextToken(); // 到分隔符
+                if (cur.typ == TokenType.Semi) { // for init; ...
+                    init = new ExprStmt(first.line, first);
+                    nextToken(); // 吃掉 ;
+                    threePart = true;
+                } else { // for expr { } —— while 别名
+                    cond = first;
+                }
+            }
+            if (threePart) {
+                if (cur.typ != TokenType.Semi) cond = parseExpr(Prec.lowest, depth);
+                nextToken(); // 到第二个 ; 或 {
+                if (cur.typ == TokenType.Semi) nextToken(); // 吃掉第二个 ;，到 step
+                if (cur.typ != TokenType.LBrace) step = parseExprOrAssignStmt(depth, false);
+            }
+        }
+
+        if (cur.typ != TokenType.LBrace) {
+            addError(cur.line, "expected \"{\" in for statement. ");
+            return new ForStmt(line, kind, init, cond, step, ident, expr, new Prog());
+        }
+        nextToken(); // 跳过 {
+        Prog p = new Prog();
+        parseProg(p, false, depth + 1);
+        if (cur.typ != TokenType.RBrace) addError(cur.line, "expected \"}\" at end of for statement. ");
+        nextToken();
+
+        if (!threePart && kind == Ast.ForKind.CLASSIC) {
+            return new WhileStmt(line, cond, p); // while 别名
+        }
+        return new ForStmt(line, kind, init, cond, step, ident, expr, p);
+    }
+
     private Stmt parseBreakStmt() {
         int line = cur.line;
         nextToken();
@@ -280,10 +344,11 @@ public final class Parser {
             case TokenType.LBrace -> parseBlockStmt(depth);
             case TokenType.If -> parseIfStmt(depth);
             case TokenType.While -> parseWhileStmt(depth);
+            case TokenType.For -> parseForStmt(depth);
             case TokenType.Break -> parseBreakStmt();
             case TokenType.Continue -> parseContinueStmt();
             case TokenType.Defer -> parseDeferStmt(depth);
-            default -> parseExprOrAssignStmt(depth);
+            default -> parseExprOrAssignStmt(depth, true);
         };
     }
 
@@ -293,17 +358,19 @@ public final class Parser {
             || t == TokenType.PowAssign;
     }
 
-    private Stmt parseExprOrAssignStmt(int depth) {
+    private Stmt parseExprOrAssignStmt(int depth, boolean expectSemi) {
         Expr left = parseExpr(Prec.lowest, depth);
         if (left == null) return null;
         nextToken();
-        if (cur.typ == TokenType.Semi) { nextToken(); return new ExprStmt(left.line, left); }
+        if (cur.typ == TokenType.Semi) { if (expectSemi) nextToken(); return new ExprStmt(left.line, left); }
         else if (cur.typ == TokenType.Assign) {
             nextToken();
             Expr right = parseExpr(Prec.lowest, depth);
             nextToken();
-            if (cur.typ != TokenType.Semi) addError(cur.line, "expected \";\" at end of assign statement. ");
-            nextToken();
+            if (expectSemi) {
+                if (cur.typ != TokenType.Semi) addError(cur.line, "expected \";\" at end of assign statement. ");
+                nextToken();
+            }
             if (right != null) return new AssignStmt(left.line, left, right);
             return null;
         }
@@ -312,12 +379,19 @@ public final class Parser {
             nextToken();
             Expr right = parseExpr(Prec.lowest, depth);
             nextToken();
-            if (cur.typ != TokenType.Semi) addError(cur.line, "expected \";\" at end of compound assign statement. ");
-            nextToken();
+            if (expectSemi) {
+                if (cur.typ != TokenType.Semi) addError(cur.line, "expected \";\" at end of compound assign statement. ");
+                nextToken();
+            }
             if (right != null) return new Ast.CompoundAssignStmt(left.line, op, left, right);
             return null;
         }
-        addError(cur.line, "expected \";\" or \"=\". ");
+        if (!expectSemi && cur.typ == TokenType.LBrace) {
+            // 三段式 step 的裸表达式，后面直接接 {
+        } else {
+            if (expectSemi) addError(cur.line, "expected \";\" or \"=\". ");
+            else addError(cur.line, "expected \"{\" at end of for step. ");
+        }
         return new ExprStmt(left.line, left);
     }
 

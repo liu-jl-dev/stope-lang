@@ -37,8 +37,8 @@ int main() {
   runFlowTests();
   runMiscTests();
 
-  // TokenType 覆盖率：56 个类型每个至少被产生过一次（含 Dot 与七个复合赋值，0..55）
-  const int totalTypes = 56;
+  // TokenType 覆盖率：58 个类型每个至少被产生过一次（含 Dot、七个复合赋值与 for/in，0..57）
+  const int totalTypes = 58;
   printf("\n== TokenType 覆盖: %zu/%d", g_seenTypes.size(), totalTypes);
   if (g_seenTypes.size() < static_cast<size_t>(totalTypes)) {
     printf("  缺失:");

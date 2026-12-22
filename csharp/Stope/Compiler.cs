@@ -78,22 +78,27 @@ public sealed class Compiler : AstVisitor
     /// <summary>最内层 while 的循环体里是否出现过 break（死循环判定用），按 while 配对保存/恢复。</summary>
     private bool _sawBreak;
 
-    public Compiler(CustomOpcodeConfig? custom = null, MemberAccessConfig? memberAccess = null)
+    public Compiler(CustomOpcodeConfig? custom = null, MemberAccessConfig? memberAccess = null,
+                    IteratorConfig? iterator = null)
     {
         _customOpcodes = custom;
         MemberAccess = CopyMemberAccess(memberAccess);
+        Iterator = CopyIterator(iterator);
     }
 
     /// <summary>与 C++ 的 <c>Compiler::Reset</c> 一致：清错误、换自定义指令表。</summary>
-    public void Reset(CustomOpcodeConfig? custom = null, MemberAccessConfig? memberAccess = null)
+    public void Reset(CustomOpcodeConfig? custom = null, MemberAccessConfig? memberAccess = null,
+                      IteratorConfig? iterator = null)
     {
         Errors.Clear();
         _customOpcodes = custom;
         MemberAccess = CopyMemberAccess(memberAccess);
+        Iterator = CopyIterator(iterator);
     }
 
     /// <summary>成员函数式设置：配置入口不随新配置项增长。</summary>
     public void SetMemberAccess(MemberAccessConfig? ma) { MemberAccess = CopyMemberAccess(ma); }
+    public void SetIteratorConfig(IteratorConfig? it) { Iterator = CopyIterator(it); }
     public void SetCustomOpcodes(CustomOpcodeConfig? custom) { _customOpcodes = custom; }
 
     private static MemberAccessConfig CopyMemberAccess(MemberAccessConfig? cfg)
@@ -104,6 +109,20 @@ public sealed class Compiler : AstVisitor
             copy.Mode = cfg.Mode;
             copy.Prefix = cfg.Prefix;
         }
+        return copy;
+    }
+
+    /// <summary>OQ-13：for-in 迭代器前缀配置，与 MemberAccessConfig 同构。</summary>
+    public sealed class IteratorConfig
+    {
+        public string Prefix = "__iter:";
+    }
+    public IteratorConfig Iterator = new();
+
+    private static IteratorConfig CopyIterator(IteratorConfig? cfg)
+    {
+        var copy = new IteratorConfig();
+        if (cfg is not null) copy.Prefix = cfg.Prefix;
         return copy;
     }
 
@@ -460,7 +479,10 @@ public sealed class Compiler : AstVisitor
         // 顺序：先结算，再求返回值，最后 Return（结算 → PushValue → Return）。
         // 结算先于退出动作，与块退出一致——defer 可以影响返回值。
         for (int i = _scopeStack.Count - 1; i >= 0; --i)
+        {
             if (_scopeStack[i] is BlockScope bs) SpliceDefers(bs);
+            else if (_scopeStack[i] is WhileScope ws) _prog.Opcodes.AddRange(ws.ExitCleanup);
+        }
         foreach (var e in s.Exprs) Visit(e);
         EmitOp(Opcode.Return);
         EmitIndex(s.Exprs.Count);
@@ -645,12 +667,167 @@ public sealed class Compiler : AstVisitor
             EmitIndex(ws.StartIndex);
         }
         foreach (var pos in ws.BreakIndices) PatchIndex(pos, CodeSize());
+        foreach (var pos in ws.ContinueIndices) PatchIndex(pos, ws.StartIndex);
         // 条件可省。无条件时必须跳过回填，否则会把第 0 条指令改成跳转目标。
         if (caseGotoEndPos >= 0) PatchIndex(caseGotoEndPos, CodeSize());
         // while 的终止性：无条件（含折叠为真的常量条件，OQ-2）且体不含本层
         // break 的真死循环才永不退出。
         _stmtTerminates = (s.Cond is null || (condConst && truth!.Value)) && !bodySawBreak;
         PopScope();
+    }
+
+    // ==================== OQ-13：for 语句降级 ====================
+    private int EnsureImplicitExport(string name)
+    {
+        FileScope fs = FileScope();
+        if (fs.IdMap.TryGetValue(name, out int existing)) return existing;
+        int idx = _varAlloc.NewUniqueVar(name);
+        DeclareExported(name, idx, implicitExport: true);
+        return idx;
+    }
+
+    private void EmitPushedSlot(int idx)
+    {
+        EmitOp(Opcode.PushValue);
+        EmitIndex(idx);
+        _stackSizeMgr.Inc();
+    }
+
+    private void EmitHostCall(int callee, IReadOnlyList<int> args)
+    {
+        EmitPushedSlot(callee);
+        foreach (int arg in args) EmitPushedSlot(arg);
+        EmitOp(Opcode.Call);
+        EmitIndex(args.Count);
+        _stackSizeMgr.Dec(args.Count);
+    }
+
+    private static List<int> MakeCleanupOps(int callee, int iterIdx)
+    {
+        var ops = new List<int>();
+        foreach (var (op, arg) in new[]
+                 {
+                     (Opcode.PushValue, (int?)callee),
+                     (Opcode.PushValue, (int?)iterIdx),
+                     (Opcode.Call, (int?)1),
+                     (Opcode.Pop, (int?)null),
+                 })
+        {
+            ops.Add((int)op);
+            if (arg.HasValue) ops.Add(arg.Value);
+        }
+        return ops;
+    }
+
+    public override void OnVisitForStmt(ForStmt s)
+    {
+        var ws = PushWhileScope();
+        BlockScope wrapper = PushBlockScope();
+        int iterIdx = -1;
+        var slots = new Dictionary<string, int>();
+        if (s.Kind == ForKind.In)
+        {
+            string p = Iterator.Prefix;
+            foreach (string tail in new[] { "create", "at_end", "value", "next", "delete" })
+                slots[tail] = EnsureImplicitExport(p + tail);
+            iterIdx = _varAlloc.NewVar(); // 内部槽，不进 IdMap
+            EmitOp(Opcode.PushId);
+            EmitIndex(iterIdx);
+            _stackSizeMgr.Inc();
+            EmitHostCall(slots["create"], Array.Empty<int>());
+            EmitOp(Opcode.Assign);
+            _stackSizeMgr.Dec(2);
+            ws.ExitCleanup = MakeCleanupOps(slots["delete"], iterIdx);
+        }
+        else if (s.Init is not null)
+        {
+            Visit(s.Init);
+        }
+
+        ws.StartIndex = CodeSize();
+        int condPos = -1;
+        if (s.Kind == ForKind.In)
+        {
+            EmitHostCall(slots["at_end"], new[] { iterIdx });
+            EmitOp(Opcode.Not); // at_end 真 = 耗尽；If 是假才跳
+            EmitOp(Opcode.If);
+            _stackSizeMgr.Dec();
+            condPos = EmitPlaceholder();
+        }
+        else if (s.Cond is not null)
+        {
+            Visit(s.Cond);
+            EmitOp(Opcode.If);
+            _stackSizeMgr.Dec();
+            condPos = EmitPlaceholder();
+        }
+
+        bool savedSawBreak = _sawBreak;
+        _sawBreak = false;
+        if (s.Kind == ForKind.In)
+        {
+            BlockScope bs = PushBlockScope();
+            int varIdx = _varAlloc.NewVar();
+            if (bs.IdMap.ContainsKey(s.Ident))
+            {
+                Error(s.Line, $"duplicate declaration of '{s.Ident}'. ");
+                _varAlloc.FreeVar(varIdx);
+                varIdx = -1;
+            }
+            else
+            {
+                DeclareLocal(bs, s.Ident, varIdx);
+                EmitOp(Opcode.PushId);
+                EmitIndex(varIdx);
+                _stackSizeMgr.Inc();
+                EmitHostCall(slots["value"], new[] { iterIdx });
+                EmitOp(Opcode.Assign);
+                _stackSizeMgr.Dec(2);
+            }
+            Visit(s.Prog);
+            if (!_stmtTerminates) SpliceDefers(bs);
+            bs.Defers.Clear();
+            PopScope();
+            foreach (int idx in bs.IdMap.Values) _varAlloc.FreeVar(idx);
+        }
+        else
+        {
+            VisitBodyAsBlock(s.Prog);
+        }
+        bool bodyTerm = _stmtTerminates;
+        bool bodySawBreak = _sawBreak;
+        _sawBreak = savedSawBreak;
+
+        bool emitStep = !bodyTerm || ws.ContinueIndices.Count > 0;
+        int stepStart = CodeSize();
+        if (emitStep)
+        {
+            if (s.Kind == ForKind.In)
+            {
+                EmitHostCall(slots["next"], new[] { iterIdx });
+                EmitOp(Opcode.Pop);
+                _stackSizeMgr.Dec();
+            }
+            else if (s.Step is not null)
+            {
+                Visit(s.Step);
+            }
+            EmitOp(Opcode.GoTo);
+            EmitIndex(ws.StartIndex);
+        }
+        foreach (int pos in ws.ContinueIndices)
+            PatchIndex(pos, emitStep ? stepStart : ws.StartIndex);
+
+        int loopEnd = CodeSize();
+        _prog.Opcodes.AddRange(ws.ExitCleanup);
+        foreach (int pos in ws.BreakIndices) PatchIndex(pos, loopEnd);
+        if (condPos >= 0) PatchIndex(condPos, loopEnd);
+
+        _stmtTerminates = s.Kind == ForKind.Classic && s.Cond is null && !bodySawBreak;
+        PopScope(); // wrapper
+        foreach (int idx in wrapper.IdMap.Values) _varAlloc.FreeVar(idx);
+        if (iterIdx >= 0) _varAlloc.FreeVar(iterIdx);
+        PopScope(); // WhileScope
     }
 
     public override void OnVisitAssignStmt(AssignStmt s)
@@ -753,7 +930,7 @@ public sealed class Compiler : AstVisitor
         for (int i = _scopeStack.Count - 1; i > wi; --i)
             if (_scopeStack[i] is BlockScope bs) SpliceDefers(bs);
         EmitOp(Opcode.GoTo);
-        EmitIndex(((WhileScope)_scopeStack[wi]).StartIndex);
+        ((WhileScope)_scopeStack[wi]).ContinueIndices.Add(EmitPlaceholder());
         _stmtTerminates = true;
     }
 
@@ -1116,6 +1293,12 @@ public sealed class WhileScope : Scope
 
     /// <summary>待回填的 <c>break</c> 跳转目标（Opcodes 里的操作数位置）。</summary>
     public readonly List<int> BreakIndices = new();
+
+    /// <summary>OQ-13：continue 占位，循环末尾回填到 step / next。</summary>
+    public readonly List<int> ContinueIndices = new();
+
+    /// <summary>OQ-13：整环退出清理的原始指令片段。</summary>
+    public List<int> ExitCleanup = new();
 
     public WhileScope() : base(Kind.While) { }
 }

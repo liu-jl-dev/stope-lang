@@ -91,6 +91,8 @@ inline const char* tokenName(TokenType t) {
     case TokenType::ModAssign: return "ModAssign";
     case TokenType::IDivAssign: return "IDivAssign";
     case TokenType::PowAssign: return "PowAssign";
+    case TokenType::For:       return "For";
+    case TokenType::In:        return "In";
   }
   return "?";
 }
@@ -223,6 +225,7 @@ inline const char* nodeName(AST::NodeType t) {
     case AST::NodeType::CustomOpcodeExpr:   return "CustomOpcodeExpr";
     case AST::NodeType::MemberExpr:         return "MemberExpr";
     case AST::NodeType::CompoundAssignStmt: return "CompoundAssignStmt";
+    case AST::NodeType::ForStmt:            return "ForStmt";
   }
   return "?";
 }
@@ -382,6 +385,20 @@ inline std::string shapeStmt(const AST::Stmt* s) {
       auto* c = static_cast<const AST::CompoundAssignStmt*>(s);
       return "CompAssign(" + std::string(tokenName(c->op)) + ", " +
              shapeExpr(c->leftExpr.get()) + ", " + shapeExpr(c->rightExpr.get()) + ")";
+    }
+    case NodeType::ForStmt: {
+      auto* f = static_cast<const AST::ForStmt*>(s);
+      if (f->kind == AST::ForKind::In) {
+        return "ForIn(" + escUtf8(f->ident) + ", " +
+               shapeExpr(f->expr.get()) + "){" + shapeProg(f->prog) + "}";
+      }
+      std::string d = "For(";
+      d += f->init ? shapeStmt(f->init.get()) : "null";
+      d += "; ";
+      d += f->cond ? shapeExpr(f->cond.get()) : "null";
+      d += "; ";
+      d += f->step ? shapeStmt(f->step.get()) : "null";
+      return d + "){" + shapeProg(f->prog) + "}";
     }
     case NodeType::BreakStmt:    return "Break";
     case NodeType::ContinueStmt: return "Continue";

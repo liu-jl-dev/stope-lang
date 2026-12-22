@@ -59,6 +59,8 @@ TokenType[TokenType["DivAssign"] = 52] = "DivAssign"
 TokenType[TokenType["ModAssign"] = 53] = "ModAssign"
 TokenType[TokenType["IDivAssign"] = 54] = "IDivAssign"
 TokenType[TokenType["PowAssign"] = 55] = "PowAssign"
+TokenType[TokenType["For"] = 56] = "For"          // OQ-13
+TokenType[TokenType["In"] = 57] = "In"
 
 Object.freeze(TokenType)
 

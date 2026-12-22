@@ -24,6 +24,7 @@ import { TokenType } from './token.js'
 import { Opcode, kFirstCustomOpcode } from './opcode.js'
 import { Result } from './common.js'
 import { ASTVisitor } from './ast_visitor.js'
+import * as A from './ast.js'
 import { NodeType, StringExpr, IdentExpr } from './ast.js'
 import { clearProgram } from './program.js'
 import { ConstKind, kindOf, truthy } from './expr_optim.js'
@@ -38,6 +39,18 @@ class MemberAccessConfig {
   }
 }
 MemberAccessConfig.Mode = Object.freeze({ Subscript: 0, Prefix: 1 })
+
+// OQ-13：for-in 前缀配置，与 MemberAccessConfig 同构。
+class IteratorConfig {
+  constructor() {
+    this.prefix = '__iter:'
+  }
+}
+function copyIterator(cfg) {
+  const out = new IteratorConfig()
+  if (cfg !== null && cfg !== undefined) out.prefix = cfg.prefix
+  return out
+}
 
 // ====================================================================
 // 作用域
@@ -82,8 +95,10 @@ class WhileScope extends Scope {
   constructor() {
     super()
     this.type = 'while'
-    this.startIndex = 0 // continue 跳回这里（循环开头）
-    this.breakIndices = [] // 待回填的 break 跳转目标（code 中的操作数位置）
+    this.startIndex = 0 // 循环开头（条件判断处）
+    this.breakIndices = [] // 待回填的 break 跳转目标
+    this.continueIndices = [] // OQ-13：continue 占位，末尾回填到 step / next
+    this.exitCleanup = [] // OQ-13：整环退出清理原始指令片段
   }
 }
 
@@ -219,12 +234,13 @@ function constCondTruth(e) {
 }
 
 class Compiler extends ASTVisitor {
-  constructor(custom = null, memberAccess = null) {
+  constructor(custom = null, memberAccess = null, iterator = null) {
     super()
     this.prog = null // 正在写入的 Program，不拥有
     this.customOpcodes = custom // 可空，只读（不拥有）
     // `.` 的语法糖配置。默认 Subscript；改 mode/prefix 即切换降级。
     this.memberAccess = new MemberAccessConfig()
+    this.iterator = copyIterator(iterator)
     if (memberAccess !== null && memberAccess !== undefined) {
       this.memberAccess.mode = memberAccess.mode
       this.memberAccess.prefix = memberAccess.prefix
@@ -256,10 +272,11 @@ class Compiler extends ASTVisitor {
   }
 
   // 与 C++ 的 Compiler::Reset 一致：清错误、换自定义指令表。
-  Reset(custom = null, memberAccess = null) {
+  Reset(custom = null, memberAccess = null, iterator = null) {
     this.errors = []
     this.customOpcodes = custom
     this.memberAccess = new MemberAccessConfig()
+    this.iterator = copyIterator(iterator)
     if (memberAccess !== null && memberAccess !== undefined) {
       this.memberAccess.mode = memberAccess.mode
       this.memberAccess.prefix = memberAccess.prefix
@@ -315,6 +332,10 @@ class Compiler extends ASTVisitor {
       this.memberAccess.mode = cfg.mode
       this.memberAccess.prefix = cfg.prefix
     }
+  }
+
+  setIteratorConfig(cfg) {
+    this.iterator = copyIterator(cfg)
   }
 
   setCustomOpcodes(custom) {
@@ -533,6 +554,7 @@ class Compiler extends ASTVisitor {
     for (let i = this.scopeStack.length - 1; i >= 0; --i) {
       const sc = this.scopeStack[i]
       if (sc instanceof BlockScope) this.spliceDefers(sc)
+      else if (sc instanceof WhileScope) this.prog.opcodes.push(...sc.exitCleanup)
     }
     for (const e of s.exprs) this.visit(e)
     this.emitOp(Opcode.Return)
@@ -685,6 +707,7 @@ class Compiler extends ASTVisitor {
       this.emitIndex(ws.startIndex)
     }
     for (const pos of ws.breakIndices) this.patchIndex(pos, this.codeSize())
+    for (const pos of ws.continueIndices) this.patchIndex(pos, ws.startIndex)
     // [偏离参考实现 4] 条件可省。参考实现这里无条件回填 case_goto_end_idx，
     // 无条件 while 时它会写成 code[0] = len(code)，把第一条指令改成跳转目标。
     if (caseGotoEndPos >= 0) this.patchIndex(caseGotoEndPos, this.codeSize())
@@ -693,6 +716,139 @@ class Compiler extends ASTVisitor {
     this.stmtTerminates = (s.cond === null || (condConst && truth)) && !bodySawBreak
     this.popScope()
   }
+  // ==================== OQ-13：for 语句降级 ====================
+  ensureImplicitExport(name) {
+    const fs = this.fileScope()
+    if (fs.idMap.has(name)) return fs.idMap.get(name)
+    const idx = this.varAlloc.newUniqueVar(name)
+    this.declareExported(name, idx, true)
+    return idx
+  }
+
+  emitPushedSlot(idx) {
+    this.emitOp(Opcode.PushValue)
+    this.emitIndex(idx)
+    this.stackSizeMgr.inc()
+  }
+
+  emitHostCall(callee, args) {
+    this.emitPushedSlot(callee)
+    for (const arg of args) this.emitPushedSlot(arg)
+    this.emitOp(Opcode.Call)
+    this.emitIndex(args.length)
+    this.stackSizeMgr.dec(args.length)
+  }
+
+  makeCleanupOps(callee, iterIdx) {
+    const ops = []
+    for (const [op, arg] of [
+      [Opcode.PushValue, callee], [Opcode.PushValue, iterIdx],
+      [Opcode.Call, 1], [Opcode.Pop, null],
+    ]) {
+      ops.push(Number(op))
+      if (arg !== null) ops.push(arg)
+    }
+    return ops
+  }
+
+  onVisitForStmt(s) {
+    if (s === null) return
+    const ws = this.pushWhileScope()
+    const wrapper = this.pushBlockScope()
+    let iterIdx = -1
+    const slots = {}
+    if (s.kind === A.ForKind.In) {
+      const p = this.iterator.prefix
+      for (const tail of ['create', 'at_end', 'value', 'next', 'delete']) {
+        slots[tail] = this.ensureImplicitExport(p + tail)
+      }
+      iterIdx = this.varAlloc.newVar() // 内部槽，不进 idMap
+      this.emitOp(Opcode.PushId)
+      this.emitIndex(iterIdx)
+      this.stackSizeMgr.inc()
+      this.emitHostCall(slots.create, [])
+      this.emitOp(Opcode.Assign)
+      this.stackSizeMgr.dec(2)
+      ws.exitCleanup = this.makeCleanupOps(slots.delete, iterIdx)
+    } else if (s.init !== null) {
+      this.visit(s.init)
+    }
+
+    ws.startIndex = this.codeSize()
+    let condPos = -1
+    if (s.kind === A.ForKind.In) {
+      this.emitHostCall(slots.at_end, [iterIdx])
+      this.emitOp(Opcode.Not) // at_end 真 = 耗尽；If 是假才跳
+      this.emitOp(Opcode.If)
+      this.stackSizeMgr.dec()
+      condPos = this.emitPlaceholder()
+    } else if (s.cond !== null) {
+      this.visit(s.cond)
+      this.emitOp(Opcode.If)
+      this.stackSizeMgr.dec()
+      condPos = this.emitPlaceholder()
+    }
+
+    const savedSawBreak = this.sawBreak
+    this.sawBreak = false
+    if (s.kind === A.ForKind.In) {
+      const bs = this.pushBlockScope()
+      let varIdx = this.varAlloc.newVar()
+      if (bs.idMap.has(s.ident)) {
+        this.error(s.line, `duplicate declaration of '${s.ident}'. `)
+        this.varAlloc.freeVar(varIdx)
+        varIdx = -1
+      } else {
+        this.declareLocal(bs, s.ident, varIdx)
+        this.emitOp(Opcode.PushId)
+        this.emitIndex(varIdx)
+        this.stackSizeMgr.inc()
+        this.emitHostCall(slots.value, [iterIdx])
+        this.emitOp(Opcode.Assign)
+        this.stackSizeMgr.dec(2)
+      }
+      this.visit(s.prog)
+      if (!this.stmtTerminates) this.spliceDefers(bs)
+      bs.defers.length = 0
+      this.popScope()
+      for (const idx of bs.idMap.values()) this.varAlloc.freeVar(idx)
+    } else {
+      this.visitBodyAsBlock(s.prog)
+    }
+    const bodyTerm = this.stmtTerminates
+    const bodySawBreak = this.sawBreak
+    this.sawBreak = savedSawBreak
+
+    const emitStep = !bodyTerm || ws.continueIndices.length > 0
+    const stepStart = this.codeSize()
+    if (emitStep) {
+      if (s.kind === A.ForKind.In) {
+        this.emitHostCall(slots.next, [iterIdx])
+        this.emitOp(Opcode.Pop)
+        this.stackSizeMgr.dec()
+      } else if (s.step !== null) {
+        this.visit(s.step)
+      }
+      this.emitOp(Opcode.GoTo)
+      this.emitIndex(ws.startIndex)
+    }
+    for (const pos of ws.continueIndices) {
+      this.patchIndex(pos, emitStep ? stepStart : ws.startIndex)
+    }
+
+    const loopEnd = this.codeSize()
+    this.prog.opcodes.push(...ws.exitCleanup)
+    for (const pos of ws.breakIndices) this.patchIndex(pos, loopEnd)
+    if (condPos >= 0) this.patchIndex(condPos, loopEnd)
+
+    this.stmtTerminates = (s.kind === A.ForKind.Classic &&
+      s.cond === null && !bodySawBreak)
+    this.popScope() // wrapper
+    for (const idx of wrapper.idMap.values()) this.varAlloc.freeVar(idx)
+    if (iterIdx >= 0) this.varAlloc.freeVar(iterIdx)
+    this.popScope() // WhileScope
+  }
+
   onVisitAssignStmt(s) {
     if (s.leftExpr.nodeType === NodeType.IdentExpr) {
       // 赋值左端的裸标识符要压【槽位】而不是值，否则 Assign 无处可存。
@@ -780,7 +936,7 @@ class Compiler extends ASTVisitor {
       if (this.scopeStack[i] instanceof BlockScope) this.spliceDefers(this.scopeStack[i])
     }
     this.emitOp(Opcode.GoTo)
-    this.emitIndex(this.scopeStack[wi].startIndex)
+    this.scopeStack[wi].continueIndices.push(this.emitPlaceholder())
     this.stmtTerminates = true
   }
   onVisitDeferStmt(s) {

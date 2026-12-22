@@ -64,6 +64,8 @@ const (
 	TModAssign
 	TIDivAssign
 	TPowAssign
+	TFor
+	TIn
 )
 
 // tokenTypeNames 下标即编号；对外打印一律走 TypeName（True/False 去掉关键字冲突）。
@@ -75,7 +77,7 @@ var tokenTypeNames = []string{
 	"Else", "Let", "Return", "While", "Break", "Continue", "Defer", "Null",
 	"False", "True", "Args", "Argc", "Export", "Custom", "Dot",
 	"AddAssign", "SubAssign", "MulAssign", "DivAssign",
-	"ModAssign", "IDivAssign", "PowAssign",
+	"ModAssign", "IDivAssign", "PowAssign", "For", "In",
 }
 
 // TypeName 枚举 → golden 里用的名字。

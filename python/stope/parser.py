@@ -279,6 +279,74 @@ class Parser:
         self.next_token()
         return stmt
 
+    def parse_for_stmt(self, depth: int):
+        """OQ-13：for 的四种写法。前两种在 Parser 折成 WhileStmt。"""
+        if self.aborted:
+            return None
+        line = self.cur_token.line
+        stmt = A.ForStmt(line)
+        self.next_token()  # 跳过 for
+        three_part = False
+
+        if (self.cur_token.type == TokenType.Ident and
+                self.peek_token.type == TokenType.In):
+            stmt.kind = A.ForKind.In
+            stmt.ident = self.cur_token.parsed
+            self.next_token()  # 到 in
+            self.next_token()  # 到 expr 起点
+            stmt.expr = self.parse_expr(A.Precedence.Lowest, depth)
+            self.next_token()  # 到 {
+        else:
+            stmt.kind = A.ForKind.Classic
+            if self.cur_token.type == TokenType.LBrace:
+                pass  # for { }
+            elif self.cur_token.type == TokenType.Let:
+                stmt.init = self.parse_let_stmt(depth)
+                if self.cur_token.type == TokenType.Semi:
+                    self.next_token()
+                three_part = True
+            elif self.cur_token.type == TokenType.Semi:
+                self.next_token()  # 吃掉 init 的空位
+                three_part = True
+            else:
+                first = self.parse_expr(A.Precedence.Lowest, depth)
+                if first is None:
+                    return None
+                self.next_token()  # 到分隔符
+                if self.cur_token.type == TokenType.Semi:
+                    s = A.ExprStmt(first.line)
+                    s.expr = first
+                    stmt.init = s
+                    self.next_token()  # 吃掉 ;
+                    three_part = True
+                else:
+                    stmt.cond = first
+            if three_part:
+                if self.cur_token.type != TokenType.Semi:
+                    stmt.cond = self.parse_expr(A.Precedence.Lowest, depth)
+                self.next_token()  # 到第二个 ; 或 {
+                if self.cur_token.type == TokenType.Semi:
+                    self.next_token()  # 到 step
+                if self.cur_token.type != TokenType.LBrace:
+                    stmt.step = self.parse_expr_or_assign_stmt(depth, False)
+
+        if self.cur_token.type != TokenType.LBrace:
+            self.error(self.cur_token.line, 'expected "{" in for statement. ')
+            return stmt
+        self.next_token()  # 跳过 {
+        stmt.prog = A.Prog()
+        self.parse_prog(stmt.prog, False, depth + 1)
+        if self.cur_token.type != TokenType.RBrace:
+            self.error(self.cur_token.line, 'expected "}" at end of for statement. ')
+            return stmt
+        self.next_token()
+        if not three_part and stmt.kind == A.ForKind.Classic:
+            w = A.WhileStmt(line)
+            w.cond = stmt.cond
+            w.prog = stmt.prog
+            return w
+        return stmt
+
     def parse_break_stmt(self, _depth: int):
         stmt = A.BreakStmt(self.cur_token.line)
         self.next_token()  # 跳过 break
@@ -338,6 +406,8 @@ class Parser:
             return self.parse_if_stmt(depth)
         if t == TokenType.While:
             return self.parse_while_stmt(depth)
+        if t == TokenType.For:
+            return self.parse_for_stmt(depth)
         if t == TokenType.Break:
             return self.parse_break_stmt(depth)
         if t == TokenType.Continue:
@@ -346,13 +416,14 @@ class Parser:
             return self.parse_defer_stmt(depth)
         return self.parse_expr_or_assign_stmt(depth)  # 表达式语句或赋值语句
 
-    def parse_expr_or_assign_stmt(self, depth: int):
+    def parse_expr_or_assign_stmt(self, depth: int, expect_semi: bool = True):
         left_expr = self.parse_expr(A.Precedence.Lowest, depth)
         if left_expr is None:
             return None  # 超限中止：下面要读 left_expr.line
-        self.next_token()  # 到达 = 或 ;
+        self.next_token()  # 到达 = / 复合赋值 / 分隔符
         if self.cur_token.type == TokenType.Semi:
-            self.next_token()  # 跳过 ;
+            if expect_semi:
+                self.next_token()  # 跳过 ;
             s = A.ExprStmt(left_expr.line)
             s.expr = left_expr
             return s
@@ -361,10 +432,11 @@ class Parser:
             a = A.AssignStmt(left_expr.line)
             a.left_expr = left_expr
             a.right_expr = self.parse_expr(A.Precedence.Lowest, depth)
-            self.next_token()  # 到达 ;
-            if self.cur_token.type != TokenType.Semi:
-                self.error(self.cur_token.line, 'expected ";" at end of assign statement. ')
-            self.next_token()
+            self.next_token()  # 到达 ; 或 {
+            if expect_semi:
+                if self.cur_token.type != TokenType.Semi:
+                    self.error(self.cur_token.line, 'expected ";" at end of assign statement. ')
+                self.next_token()
             return a
         if self.cur_token.type in _COMPOUND_ASSIGN_TOKENS:
             op = self.cur_token.type
@@ -373,15 +445,20 @@ class Parser:
             a.op = op
             a.left_expr = left_expr
             a.right_expr = self.parse_expr(A.Precedence.Lowest, depth)
-            self.next_token()
-            if self.cur_token.type != TokenType.Semi:
-                self.error(self.cur_token.line, 'expected ";" at end of compound assign statement. ')
-            self.next_token()
+            self.next_token()  # 到达 ; 或 {
+            if expect_semi:
+                if self.cur_token.type != TokenType.Semi:
+                    self.error(self.cur_token.line, 'expected ";" at end of compound assign statement. ')
+                self.next_token()
             return a
 
-        self.error(self.cur_token.line, 'expected ";" or "=". ')
+        if not expect_semi and self.cur_token.type == TokenType.LBrace:
+            pass  # 三段式 step 的裸表达式，后面直接接 {
+        else:
+            self.error(self.cur_token.line,
+                       'expected ";" or "=". ' if expect_semi
+                       else 'expected "{" at end of for step. ')
         # 不推进：当前 token 不是合法的语句边界，留给下一轮语句解析。
-        # 否则会吞掉后续语句（f(1, 2 x; y; 里的 x; 被吞）。
         s2 = A.ExprStmt(left_expr.line)
         s2.expr = left_expr
         return s2

@@ -19,7 +19,7 @@ const Lexer = preload("res://addons/stope/lexer.gd")
 
 const TokenType = Lexer.Token.Type
 
-# 与 AST::NodeType 同序同值，共 30 项
+# 与 AST::NodeType 同序同值，共 32 项
 enum NodeType {
 	Node, Prog, Stmt, Expr,
 	ExprStmt, LetStmt, ReturnStmt, ExportStmt, BlockStmt, IfStmt, WhileStmt, AssignStmt,
@@ -27,7 +27,8 @@ enum NodeType {
 	NullExpr, BoolExpr, IntExpr, FloatExpr, BinArrExpr, StringExpr, IdentExpr,
 	ArgcExpr, ArgsExpr, UnaryOpExpr, BinaryOpExpr, CallExpr, AtExpr, CustomOpcodeExpr,
 	MemberExpr,
-	CompoundAssignStmt # OQ-14
+	CompoundAssignStmt, # OQ-14
+	ForStmt # OQ-13
 }
 
 # 9 级优先级；与 cpp/stope/common.hpp 的 OpPrecedence 一致
@@ -429,6 +430,21 @@ class CompoundAssignStmt extends Stmt:
 		super(p_line)
 		node_type = NodeType.CompoundAssignStmt
 
+const ForKind = {"Classic": 0, "In": 1}
+
+# OQ-13：for 语句中性节点；前两种写法在 Parser 折成 WhileStmt。
+class ForStmt extends Stmt:
+	var kind:int = ForKind.Classic
+	var init:Stmt = null
+	var cond:Expr = null
+	var step:Stmt = null
+	var ident:String = ""
+	var expr:Expr = null
+	var prog:Prog = Prog.new()
+	func _init(p_line:int = -1) -> void:
+		super(p_line)
+		node_type = NodeType.ForStmt
+
 class MemberExpr extends Expr:
 	var container:Expr = null
 	var name:String = ''
@@ -496,6 +512,10 @@ static func shape_stmt(s) -> String:
 		return "Assign(" + shape_expr(s.left_expr) + ", " + shape_expr(s.right_expr) + ")"
 	elif t == NodeType.CompoundAssignStmt:
 		return "CompAssign(" + Lexer.Token.type_name(s.op) + ", " + shape_expr(s.left_expr) + ", " + shape_expr(s.right_expr) + ")"
+	elif t == NodeType.ForStmt:
+		if s.kind == ForKind.In:
+			return "ForIn(" + s.ident + ", " + shape_expr(s.expr) + "){" + shape_prog(s.prog) + "}"
+		return "For(" + shape_stmt(s.init) + "; " + shape_expr(s.cond) + "; " + shape_stmt(s.step) + "){" + shape_prog(s.prog) + "}"
 	elif t == NodeType.BreakStmt:
 		return "Break"
 	elif t == NodeType.ContinueStmt:

@@ -330,10 +330,10 @@ void runAstVisitorTests() {
         {15,"NullExpr"},{16,"BoolExpr"},{17,"IntExpr"},{18,"FloatExpr"},{19,"BinArrExpr"},
         {20,"StringExpr"},{21,"IdentExpr"},{22,"ArgcExpr"},{23,"ArgsExpr"},{24,"UnaryOpExpr"},
         {25,"BinaryOpExpr"},{26,"CallExpr"},{27,"AtExpr"},{28,"CustomOpcodeExpr"},
-        {29,"MemberExpr"},{30,"CompoundAssignStmt"},
+        {29,"MemberExpr"},{30,"CompoundAssignStmt"},{31,"ForStmt"},
     };
-    const int kLast = static_cast<int>(AST::NodeType::CompoundAssignStmt);
-    check(kLast == 30, "V-07", "NodeType 最后一项仍是 CompoundAssignStmt(30)",
+    const int kLast = static_cast<int>(AST::NodeType::ForStmt);
+    check(kLast == 31, "V-07", "NodeType 最后一项仍是 ForStmt(31)",
           "got=" + std::to_string(kLast) + " —— NodeType 变了要同步这张表");
     std::string missing, unexpected;
     for (const auto& e : all) {

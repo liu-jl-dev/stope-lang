@@ -126,6 +126,16 @@ public final class Ast {
         public final Expr cond; public final Prog prog;
         public WhileStmt(int line, Expr c, Prog p) { super(line); cond = c; prog = p; }
     }
+    /** OQ-13：for 语句中性节点。`for { }` / `for expr { }` 在 Parser 折成 WhileStmt。 */
+    public enum ForKind { CLASSIC, IN }
+    public static final class ForStmt extends Stmt {
+        public final ForKind kind;
+        public final Stmt init; public final Expr cond; public final Stmt step;
+        public final String ident; public final Expr expr; public final Prog prog;
+        public ForStmt(int line, ForKind k, Stmt ini, Expr c, Stmt st, String id, Expr e, Prog p) {
+            super(line); kind = k; init = ini; cond = c; step = st; ident = id; expr = e; prog = p;
+        }
+    }
     public static final class AssignStmt extends Stmt {
         public final Expr left, right;
         public AssignStmt(int line, Expr l, Expr r) { super(line); left = l; right = r; }
@@ -177,6 +187,13 @@ public final class Ast {
                 for (Elif ei : x.elifs) { out.append("Elif("); expr(ei.cond); out.append("){"); prog(ei.prog); out.append('}'); }
                 if (x.elseProg != null) { out.append("Else{"); prog(x.elseProg); out.append('}'); }
             } else if (s instanceof WhileStmt x) { out.append("While("); expr(x.cond); out.append("){"); prog(x.prog); out.append('}'); }
+            else if (s instanceof ForStmt x) {
+                if (x.kind == ForKind.IN) {
+                    out.append("ForIn(").append(x.ident).append(", "); expr(x.expr); out.append("){"); prog(x.prog); out.append('}');
+                } else {
+                    out.append("For("); stmt(x.init); out.append("; "); expr(x.cond); out.append("; "); stmt(x.step); out.append("){"); prog(x.prog); out.append('}');
+                }
+            }
             else if (s instanceof AssignStmt x) { out.append("Assign("); expr(x.left); out.append(", "); expr(x.right); out.append(')'); }
             else if (s instanceof CompoundAssignStmt x) { out.append("CompAssign(").append(TokenType.name(x.op)).append(", "); expr(x.left); out.append(", "); expr(x.right); out.append(')'); }
             else if (s instanceof BreakStmt) out.append("Break");

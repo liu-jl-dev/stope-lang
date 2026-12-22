@@ -1000,6 +1000,100 @@ void runCompoundAssignTests() {
   }
 }
 
+// ==================== C-86…C-90 for 语句（OQ-13）====================
+inline std::string compileWithIterator(std::u16string src,
+                                       const std::u16string& prefix, bool& ok,
+                                       std::vector<std::string>& errs,
+                                       int& stackSize) {
+  auto holder = std::make_shared<std::u16string>(std::move(src));
+  Lexer lx(*holder);
+  Parser p(lx);
+  p.constFolding = false;
+  AST::Prog prog;
+  p.ParseProgram(prog);
+  Compiler c(nullptr, {}, IteratorConfig{prefix});
+  Program out;
+  ok = p.errors.empty() && c.Compile(prog, out) == Result::Success;
+  errs = c.errors;
+  stackSize = out.requiredStackSize;
+  return dumpProgramFull(out);
+}
+
+void runForTests() {
+  // C-86 for 的两种别名与 while 产物逐字节相同。
+  for (int i = 0; i < 2; ++i) {
+    bool ok1 = false, ok2 = false;
+    std::vector<std::string> e1, e2;
+    int s1 = 0, s2 = 0;
+    std::u16string alias = i == 0 ? u"for { a; }" : u"for a { b; }";
+    std::u16string whileSrc = i == 0 ? u"while { a; }" : u"while a { b; }";
+    std::string d1 = compilePlain(alias, ok1, e1, s1);
+    std::string d2 = compilePlain(whileSrc, ok2, e2, s2);
+    char id[16];
+    snprintf(id, sizeof(id), "C-86-%d", i + 1);
+    check(ok1 && ok2 && d1 == d2, id, "for alias ≡ while",
+          "for=[" + d1 + "] while=[" + d2 + "]");
+  }
+
+  {  // C-87 三段式：init / cond / step 与回跳位置
+    bool ok = false;
+    std::vector<std::string> e;
+    int ss = 0;
+    std::string d =
+        compilePlain(u"for let i = 0; i < 3; i += 1 { a; }", ok, e, ss);
+    check(ok && d ==
+                   "PushId(0) PushInt(0) Assign PushValue(0) PushInt(1) "
+                   "LT If(24) PushValue(1) Pop PushId(0) Load PushInt(2) Add "
+                   "Assign GoTo(5) | ints:0,3,1, flts: strs: bins: "
+                   "exports:a:1 vars:2 stack:3",
+          "C-87", "classic for exact output", d);
+  }
+
+  {  // C-88 for-in 默认协议：create 先压 ref，at_end 取反后判跳
+    bool ok = false;
+    std::vector<std::string> e;
+    int ss = 0;
+    std::string d = compilePlain(u"for x in xs { a; }", ok, e, ss);
+    check(ok && d ==
+                   "PushId(5) PushValue(0) Call(0) Assign PushValue(1) "
+                   "PushValue(5) Call(1) Not If(37) PushId(6) PushValue(2) "
+                   "PushValue(5) Call(1) Assign PushValue(7) Pop PushValue(3) "
+                   "PushValue(5) Call(1) Pop GoTo(7) PushValue(4) PushValue(5) "
+                   "Call(1) Pop | ints: flts: strs: bins: "
+                   "exports:__iter:at_end:1 __iter:create:0 __iter:delete:4 "
+                   "__iter:next:3 __iter:value:2 a:7 vars:8 stack:3",
+          "C-88", "for-in exact output", d);
+  }
+
+  {  // C-89 前缀可配置（与 memberAccess 同构）
+    bool ok = false;
+    std::vector<std::string> e;
+    int ss = 0;
+    std::string d =
+        compileWithIterator(u"for x in xs { a; }", u"__it:", ok, e, ss);
+    check(ok && d.find("__it:create") != std::string::npos &&
+              d.find("__iter:create") == std::string::npos,
+          "C-89", "iterator prefix is configurable", d);
+  }
+
+  {  // C-90 三种出口：break 跳 loopEnd，continue 跳 next，return 先 delete
+    bool ok = false;
+    std::vector<std::string> e;
+    int ss = 0;
+    std::string br = compilePlain(u"for x in xs { break; }", ok, e, ss);
+    check(ok && br.find("Assign GoTo(27) PushValue(4)") != std::string::npos,
+          "C-90", "break lands at delete", br);
+    std::string co = compilePlain(u"for x in xs { continue; }", ok, e, ss);
+    check(ok && co.find("Assign GoTo(27) PushValue(3)") != std::string::npos &&
+              co.find("Call(1) Pop GoTo(7) PushValue(4)") != std::string::npos,
+          "C-90", "continue lands at next", co);
+    std::string ret = compilePlain(u"for x in xs { return x; }", ok, e, ss);
+    check(ok && ret.find("Call(1) Pop PushValue(6) Return(1)") !=
+                    std::string::npos,
+          "C-90", "return settles delete before value", ret);
+  }
+}
+
 }  // namespace Test
 }  // namespace Stope
 
@@ -1016,6 +1110,7 @@ int main() {
   runCompilerTests();
   runMemberSugarTests();
   runCompoundAssignTests();
+  runForTests();
 
   const int totalTypes = 34;  // opcode.hpp 里的 Opcode 总数（含 OQ-14 的 Load）
   printf("\n== Opcode 覆盖: %zu/%d", g_seenOpcodes.size(), totalTypes);

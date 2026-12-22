@@ -15,6 +15,7 @@ var keywords = map[string]TokenType{
 	"if": TIf, "elif": TElif,
 	"else": TElse, "let": TLet,
 	"return": TReturn, "while": TWhile,
+	"for": TFor, "in": TIn,
 	"break": TBreak, "continue": TContinue,
 	"defer": TDefer,
 	"null":  TNull, "false": TFalse,

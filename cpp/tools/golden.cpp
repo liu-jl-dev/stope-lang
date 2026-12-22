@@ -540,5 +540,23 @@ int main() {
   };
   for (auto& c : cas) one(c.id, c.src, c.fold);
 
+  // ==================== OQ-13：for 循环（FR） ====================
+  // 前两种写法 Parser 折成 WhileStmt；三段式与 for-in 的 SHAPE 是中性节点，
+  // OUT 才是降级序列。
+  std::vector<Case> frs = {
+      {"FR-01", "for { a; }", false},
+      {"FR-02", "for a { b; }", false},
+      {"FR-03", "for let i = 0; i < 3; i += 1 { a; }", false},
+      {"FR-04", "for ; ; { }", false},
+      {"FR-05", "for x in xs { a; }", false},
+      {"FR-06", "for x in xs { break; }", false},
+      {"FR-07", "for x in xs { continue; }", false},
+      {"FR-08", "for x in xs { return x; }", false},
+      {"FR-09", "for let i = 0; i < 3; i += 1 { if i == 1 { continue; } }",
+       false},
+      {"FR-10", "for x in xs { for y in ys { a; } }", false},
+  };
+  for (auto& c : frs) one(c.id, c.src, c.fold);
+
   return 0;
 }

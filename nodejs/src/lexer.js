@@ -398,6 +398,7 @@ const keywords = new Map([
   ['if', TokenType.If], ['elif', TokenType.Elif],
   ['else', TokenType.Else], ['let', TokenType.Let],
   ['return', TokenType.Return], ['while', TokenType.While],
+  ['for', TokenType.For], ['in', TokenType.In],
   ['break', TokenType.Break], ['continue', TokenType.Continue],
   ['null', TokenType.Null], ['false', TokenType.False],
   ['true', TokenType.True], ['args', TokenType.Args],

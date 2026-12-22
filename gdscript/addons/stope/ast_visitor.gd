@@ -35,6 +35,7 @@ class ASTVisitor:
 		NodeType.WhileStmt: 'on_visit_while_stmt',
 		NodeType.AssignStmt: 'on_visit_assign_stmt',
 		NodeType.CompoundAssignStmt: 'on_visit_compound_assign_stmt',
+		NodeType.ForStmt: 'on_visit_for_stmt',
 		NodeType.BreakStmt: 'on_visit_break_stmt',
 		NodeType.ContinueStmt: 'on_visit_continue_stmt',
 		NodeType.DeferStmt: 'on_visit_defer_stmt',
@@ -92,6 +93,14 @@ class ASTVisitor:
 		if s.else_prog != null: visit(s.else_prog)
 	func on_visit_while_stmt(s:Ast.WhileStmt) -> void:
 		visit(s.cond)	# 条件可省（while { }），visit(null) 自己会返回
+		visit(s.prog)
+	func on_visit_for_stmt(s:Ast.ForStmt) -> void:
+		if s.kind == Ast.ForKind.Classic:
+			visit(s.init)
+			visit(s.cond)
+			visit(s.step)
+		else:
+			visit(s.expr)
 		visit(s.prog)
 	func on_visit_compound_assign_stmt(s:Ast.CompoundAssignStmt) -> void:
 		visit(s.left_expr)

@@ -88,6 +88,8 @@ func (p *Parser) parseProg(prog *Prog, isTopLevel bool, depth int) {
 			stmt = p.parseIfStmt(depth)
 		case TWhile:
 			stmt = p.parseWhileStmt(depth)
+		case TFor:
+			stmt = p.parseForStmt(depth)
 		default:
 			// break / continue / defer / 表达式或赋值：与 defer 载荷共用同一条
 			// 分派链（C++ 的 parseStmtDispatch）。
@@ -117,6 +119,8 @@ func (p *Parser) parseStmtDispatch(depth int) Node {
 		return p.parseIfStmt(depth)
 	case TWhile:
 		return p.parseWhileStmt(depth)
+	case TFor:
+		return p.parseForStmt(depth)
 	case TBreak:
 		return p.parseBreakStmt(depth)
 	case TContinue:
@@ -124,7 +128,7 @@ func (p *Parser) parseStmtDispatch(depth int) Node {
 	case TDefer:
 		return p.parseDeferStmt(depth)
 	default:
-		return p.parseExprOrAssignStmt(depth)
+		return p.parseExprOrAssignStmt(depth, true)
 	}
 }
 
@@ -363,6 +367,85 @@ func (p *Parser) parseWhileStmt(depth int) Node {
 	return stmt
 }
 
+// parseForStmt OQ-13：for 的四种写法。`for { }` / `for expr { }` 在 Parser
+// 层直接折叠成 WhileStmt（与 C++ 一致），三段式与 for-in 产中性 ForStmt。
+func (p *Parser) parseForStmt(depth int) Node {
+	if p.Aborted {
+		return nil
+	}
+	stmt := &ForStmt{NodeBase: NodeBase{p.CurToken.Line}, Prog: &Prog{}}
+	p.nextToken() // 跳过 for
+	threePart := false
+
+	if p.CurToken.Type == TIdent && p.PeekToken.Type == TIn { // for ident in expr { }
+		stmt.Kind = ForIn
+		stmt.Ident = p.CurToken.Parsed
+		p.nextToken() // 到 in
+		p.nextToken() // 到 expr 起点
+		stmt.Expr = p.parseExpr(PLowest, depth)
+		p.nextToken() // 到 {
+	} else {
+		stmt.Kind = ForClassic
+		if p.CurToken.Type == TLBrace { // for { }
+			// 条件留空，等同 while { }
+		} else if p.CurToken.Type == TLet {
+			stmt.Init = p.parseLetStmt(depth)
+			// parseLetStmt 的赋值分支停在 `;`（无赋值分支才吃掉），for 统一吞掉。
+			if p.CurToken.Type == TSemi {
+				p.nextToken()
+			}
+			threePart = true
+		} else if p.CurToken.Type == TSemi { // for ; ...
+			p.nextToken() // 吃掉 init 的空位
+			threePart = true
+		} else {
+			first := p.parseExpr(PLowest, depth)
+			if first == nil {
+				return nil
+			}
+			p.nextToken()                 // 到分隔符
+			if p.CurToken.Type == TSemi { // for init; ...
+				stmt.Init = &ExprStmt{NodeBase{first.Line()}, first}
+				p.nextToken() // 吃掉 ;
+				threePart = true
+			} else { // for expr { } —— while 的语法别名
+				stmt.Cond = first
+			}
+		}
+		if threePart {
+			if p.CurToken.Type != TSemi {
+				stmt.Cond = p.parseExpr(PLowest, depth)
+			}
+			p.nextToken() // 到第二个 ; 或 {
+			if p.CurToken.Type == TSemi {
+				p.nextToken() // 吃掉第二个 ;，到 step
+			}
+			if p.CurToken.Type != TLBrace {
+				stmt.Step = p.parseExprOrAssignStmt(depth, false)
+			}
+		}
+	}
+
+	if p.CurToken.Type != TLBrace {
+		p.error(p.CurToken.Line, "expected \"{\" in for statement. ")
+		return stmt
+	}
+	p.nextToken() // 跳过 {
+	stmt.Prog = &Prog{}
+	p.parseProg(stmt.Prog, false, depth+1)
+	if p.CurToken.Type != TRBrace {
+		p.error(p.CurToken.Line, "expected \"}\" at end of for statement. ")
+		return stmt
+	}
+	p.nextToken()
+	if !threePart && stmt.Kind == ForClassic {
+		// for { } / for expr { } 是 while 的语法别名：Parser 层直接折叠，
+		// Compiler 与 golden 的 AST 形状都不引入新节点。
+		return &WhileStmt{NodeBase: stmt.NodeBase, Cond: stmt.Cond, Prog: stmt.Prog}
+	}
+	return stmt
+}
+
 func (p *Parser) parseBreakStmt(depth int) Node {
 	stmt := &BreakStmt{NodeBase{p.CurToken.Line}}
 	p.nextToken() // 跳过 break
@@ -393,24 +476,28 @@ func isCompoundAssign(t TokenType) bool {
 	return false
 }
 
-func (p *Parser) parseExprOrAssignStmt(depth int) Node {
+func (p *Parser) parseExprOrAssignStmt(depth int, expectSemi bool) Node {
 	leftExpr := p.parseExpr(PLowest, depth)
 	if leftExpr == nil {
 		return nil // 超限中止：下面要读 leftExpr.Line
 	}
-	p.nextToken() // 到达 = 或 ;
+	p.nextToken() // 到达 = / 复合赋值 / 分隔符
 	if p.CurToken.Type == TSemi {
-		p.nextToken() // 跳过 ;
+		if expectSemi {
+			p.nextToken() // 跳过 ;
+		}
 		return &ExprStmt{NodeBase{leftExpr.Line()}, leftExpr}
 	} else if p.CurToken.Type == TAssign {
 		p.nextToken() // 跳过 =
 		a := &AssignStmt{NodeBase{leftExpr.Line()}, leftExpr, nil}
 		a.RightExpr = p.parseExpr(PLowest, depth)
-		p.nextToken() // 到达 ;
-		if p.CurToken.Type != TSemi {
-			p.error(p.CurToken.Line, "expected \";\" at end of assign statement. ")
+		p.nextToken() // 到达 ; 或 {
+		if expectSemi {
+			if p.CurToken.Type != TSemi {
+				p.error(p.CurToken.Line, "expected \";\" at end of assign statement. ")
+			}
+			p.nextToken()
 		}
-		p.nextToken()
 		return a
 	}
 	if isCompoundAssign(p.CurToken.Type) {
@@ -418,14 +505,24 @@ func (p *Parser) parseExprOrAssignStmt(depth int) Node {
 		p.nextToken()
 		a := &CompoundAssignStmt{NodeBase{leftExpr.Line()}, op, leftExpr, nil}
 		a.RightExpr = p.parseExpr(PLowest, depth)
-		p.nextToken()
-		if p.CurToken.Type != TSemi {
-			p.error(p.CurToken.Line, "expected \";\" at end of compound assign statement. ")
+		p.nextToken() // 到达 ; 或 {
+		if expectSemi {
+			if p.CurToken.Type != TSemi {
+				p.error(p.CurToken.Line, "expected \";\" at end of compound assign statement. ")
+			}
+			p.nextToken()
 		}
-		p.nextToken()
 		return a
 	}
-	p.error(p.CurToken.Line, "expected \";\" or \"=\". ")
+	if !expectSemi && p.CurToken.Type == TLBrace {
+		// 三段式 step 的裸表达式，后面直接接 {
+	} else {
+		if expectSemi {
+			p.error(p.CurToken.Line, "expected \";\" or \"=\". ")
+		} else {
+			p.error(p.CurToken.Line, "expected \"{\" at end of for step. ")
+		}
+	}
 	// 不推进：当前 token 不是合法的语句边界，留给下一轮语句解析。
 	return &ExprStmt{NodeBase{leftExpr.Line()}, leftExpr}
 }
@@ -721,7 +818,7 @@ func init() {
 	} {
 		infixFns[t] = parseBinaryOpExpr
 	}
-	infixFns[TLParen] = parseCallExpr    // () 函数调用
-	infixFns[TLBrack] = parseAtExpr      // [] 取元素
-	infixFns[TDot] = parseMemberExpr     // . 取成员（postfix）
+	infixFns[TLParen] = parseCallExpr // () 函数调用
+	infixFns[TLBrack] = parseAtExpr   // [] 取元素
+	infixFns[TDot] = parseMemberExpr  // . 取成员（postfix）
 }

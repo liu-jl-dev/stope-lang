@@ -8,6 +8,7 @@
 路径上出现，``visit()`` 直接跳过 —— 这是有意的，不是 bug）。
 """
 
+from . import ast as A
 from .ast import NodeType
 from .token import TokenType
 
@@ -43,6 +44,7 @@ VISIT_MAP = {
     NodeType.CustomOpcodeExpr: "on_visit_custom_opcode_expr",
     NodeType.MemberExpr: "on_visit_member_expr",
     NodeType.CompoundAssignStmt: "on_visit_compound_assign_stmt",
+    NodeType.ForStmt: "on_visit_for_stmt",
 }
 
 
@@ -110,6 +112,15 @@ class ASTVisitor:
     def on_visit_compound_assign_stmt(self, s) -> None:
         self.visit(s.left_expr)
         self.visit(s.right_expr)
+
+    def on_visit_for_stmt(self, s) -> None:
+        if s.kind == A.ForKind.Classic:
+            self.visit(s.init)
+            self.visit(s.cond)
+            self.visit(s.step)
+        else:
+            self.visit(s.expr)
+        self.visit(s.prog)
 
     def on_visit_assign_stmt(self, s) -> None:
         self.visit(s.left_expr)

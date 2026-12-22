@@ -56,6 +56,7 @@ _KEYWORDS = {
     "if": TokenType.If, "elif": TokenType.Elif,
     "else": TokenType.Else, "let": TokenType.Let,
     "return": TokenType.Return, "while": TokenType.While,
+    "for": TokenType.For, "in": TokenType.In,
     "break": TokenType.Break, "continue": TokenType.Continue,
     "defer": TokenType.Defer,
     "null": TokenType.Null, "false": TokenType.False_,

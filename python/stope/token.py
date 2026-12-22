@@ -1,6 +1,6 @@
 """词法单元类型与 ``Token``。
 
-编号与 C++ 的 ``stope::TokenType`` 逐项相同（0..55，含 OQ-14 的七个复合赋值），**不要重排**：golden_lex.txt 里
+编号与 C++ 的 ``stope::TokenType`` 逐项相同（0..57，含 OQ-14 的七个复合赋值与 OQ-13 的 for/in），**不要重排**：golden_lex.txt 里
 落的是 ``Name(line)`` 形态的名字，编号本身不进数据，但反查名必须一一对应。
 
 ⚠ 两个成员带下划线：``True_`` / ``False_`` —— ``True`` 与 ``False`` 是 Python 关键字，
@@ -71,6 +71,8 @@ class TokenType(IntEnum):
     ModAssign = 53
     IDivAssign = 54
     PowAssign = 55
+    For = 56  # OQ-13
+    In = 57
 
 
 # 关键字名 → TokenType。Lexer 扫完标识符后查这张表（自定义指令优先于关键字？
@@ -82,7 +84,7 @@ TOKEN_TYPE_NAMES = ["Invalid", "Eof", "Ident", "Integer", "Float", "String", "Bi
                     "Else", "Let", "Return", "While", "Break", "Continue", "Defer",
                     "Null", "False", "True", "Args", "Argc", "Export", "Custom", "Dot",
                     "AddAssign", "SubAssign", "MulAssign", "DivAssign",
-                    "ModAssign", "IDivAssign", "PowAssign"]
+                    "ModAssign", "IDivAssign", "PowAssign", "For", "In"]
 
 
 def type_name(t: TokenType) -> str:

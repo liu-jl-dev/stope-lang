@@ -66,6 +66,8 @@ public enum TokenType
     ModAssign = 53, // %=
     IDivAssign = 54, // /i=
     PowAssign = 55, // ^=
+    For = 56,       // OQ-13 for
+    In = 57,        // OQ-13 in
 }
 
 /// <summary>

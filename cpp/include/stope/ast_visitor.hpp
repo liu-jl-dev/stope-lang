@@ -31,6 +31,7 @@ struct ASTVisitor {
   static void visitBlockStmt(ASTVisitor& visitor, AST::Node* n);
   static void visitIfStmt(ASTVisitor& visitor, AST::Node* n);
   static void visitWhileStmt(ASTVisitor& visitor, AST::Node* n);
+  static void visitForStmt(ASTVisitor& visitor, AST::Node* n);
   static void visitAssignStmt(ASTVisitor& visitor, AST::Node* n);
   static void visitCompoundAssignStmt(ASTVisitor& visitor, AST::Node* n);
   static void visitBreakStmt(ASTVisitor& visitor, AST::Node* n);
@@ -90,6 +91,19 @@ struct ASTVisitor {
   }
   virtual void onVisitWhileStmt(AST::WhileStmt* s) {
     Visit(s->cond.get());  // 条件可省（while { }）
+    Visit(&s->prog);
+  }
+  // 默认按源码顺序下钻；Compiler 覆写为降级（别名写法已折成 WhileStmt）。
+  virtual void onVisitForStmt(AST::ForStmt* s) {
+    if (s->kind == AST::ForKind::Classic) {
+      if (s->init)
+        Visit(s->init.get());
+      Visit(s->cond.get());
+      if (s->step)
+        Visit(s->step.get());
+    } else {
+      Visit(s->expr.get());
+    }
     Visit(&s->prog);
   }
   virtual void onVisitAssignStmt(AST::AssignStmt* s) {

@@ -44,6 +44,14 @@ const (
 	NCustomOpcodeExpr
 	NMemberExpr
 	NCompoundAssignStmt // OQ-14
+	NForStmt            // OQ-13
+)
+
+type ForKind int
+
+const (
+	ForClassic ForKind = iota
+	ForIn
 )
 
 // Node 所有 AST 节点的公共接口。
@@ -266,12 +274,26 @@ type BareExpr struct{ NodeBase }
 // CompoundAssignStmt OQ-14：复合赋值中性节点。
 type CompoundAssignStmt struct {
 	NodeBase
-	Op TokenType
-	LeftExpr Node
+	Op        TokenType
+	LeftExpr  Node
 	RightExpr Node
 }
 
 func (s *CompoundAssignStmt) NodeType() NodeType { return NCompoundAssignStmt }
+
+// ForStmt OQ-13：for 语句中性节点；前两种写法在 Parser 折成 WhileStmt。
+type ForStmt struct {
+	NodeBase
+	Kind  ForKind
+	Init  Node
+	Cond  Node
+	Step  Node
+	Ident string
+	Expr  Node
+	Prog  *Prog
+}
+
+func (s *ForStmt) NodeType() NodeType { return NForStmt }
 
 type MemberExpr struct {
 	NodeBase
@@ -353,6 +375,11 @@ func ShapeStmt(s Node) string {
 		return "Assign(" + ShapeExpr(n.LeftExpr) + ", " + ShapeExpr(n.RightExpr) + ")"
 	case *CompoundAssignStmt:
 		return "CompAssign(" + TypeName(n.Op) + ", " + ShapeExpr(n.LeftExpr) + ", " + ShapeExpr(n.RightExpr) + ")"
+	case *ForStmt:
+		if n.Kind == ForIn {
+			return "ForIn(" + Esc(n.Ident) + ", " + ShapeExpr(n.Expr) + "){" + ShapeProg(n.Prog) + "}"
+		}
+		return "For(" + ShapeStmt(n.Init) + "; " + ShapeExpr(n.Cond) + "; " + ShapeStmt(n.Step) + "){" + ShapeProg(n.Prog) + "}"
 	case *BreakStmt:
 		return "Break"
 	case *ContinueStmt:

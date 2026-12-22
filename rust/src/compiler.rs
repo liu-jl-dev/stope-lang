@@ -7,7 +7,7 @@
 //! 【preExports】每个名字按给定顺序占一个「永不回收」的槽位；空名字与重名都是编译
 //! 错误（行号记 0：这些名字不来自源码）。
 
-use crate::ast::{Expr, Prog, Stmt};
+use crate::ast::{self, Expr, Prog, Stmt};
 use crate::common::Result as StopeResult;
 use crate::expr_optim::{is_const_expr, truthy};
 use crate::opcode::{CustomOpcodeConfig, Opcode};
@@ -56,6 +56,10 @@ struct Scope {
     start_index: i32,
     /// While：待回填的 break 跳转目标（code 中的操作数位置）
     break_indices: Vec<i32>,
+    /// OQ-13：continue 占位，循环末尾回填到 step / next
+    continue_indices: Vec<i32>,
+    /// OQ-13：整环退出清理原始指令片段
+    exit_cleanup: Vec<i32>,
 }
 
 /// 一条 defer 登记。载荷存**克隆**的语句节点：编译期 AST 只读，克隆与 C++
@@ -77,6 +81,8 @@ impl Scope {
             is_defer_payload: false,
             start_index: 0,
             break_indices: Vec::new(),
+            continue_indices: Vec::new(),
+            exit_cleanup: Vec::new(),
         }
     }
 }
@@ -193,11 +199,23 @@ impl Default for MemberAccessConfig {
     }
 }
 
+/// OQ-13：for-in 前缀配置，与 MemberAccessConfig 同构。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IteratorConfig {
+    pub prefix: String,
+}
+impl Default for IteratorConfig {
+    fn default() -> Self {
+        IteratorConfig { prefix: "__iter:".to_string() }
+    }
+}
+
 /// `Compiler(custom)` → `compile` 把 AST 写进一个 `Program`。
 pub struct Compiler {
     custom_opcodes: Option<Rc<CustomOpcodeConfig>>,
     /// `.` 的语法糖配置（默认 Subscript）。
     pub member_access: MemberAccessConfig,
+    pub iterator: IteratorConfig,
     pub errors: Vec<String>,
     var_alloc: VariableAllocator,
     stack_size_mgr: StackSizeManager,
@@ -224,6 +242,7 @@ impl Compiler {
         Compiler {
             custom_opcodes: custom,
             member_access: MemberAccessConfig::default(),
+            iterator: IteratorConfig::default(),
             errors: Vec::new(),
             var_alloc: VariableAllocator::default(),
             stack_size_mgr: StackSizeManager::default(),
@@ -261,11 +280,15 @@ impl Compiler {
         self.errors.clear();
         self.custom_opcodes = custom;
         self.member_access = member_access;
+        self.iterator = IteratorConfig::default();
     }
 
     /// 成员函数式设置：配置入口不随新配置项增长。
     pub fn set_member_access(&mut self, ma: MemberAccessConfig) {
         self.member_access = ma;
+    }
+    pub fn set_iterator_config(&mut self, it: IteratorConfig) {
+        self.iterator = it;
     }
     pub fn set_custom_opcodes(&mut self, custom: Option<Rc<CustomOpcodeConfig>>) {
         self.custom_opcodes = custom;
@@ -525,6 +548,40 @@ impl Compiler {
         &mut self.scope_stack[0]
     }
 
+    // ---------------- OQ-13：for 语句小工具 ----------------
+    fn ensure_implicit_export(&mut self, out: &mut Program, name: &str) -> i32 {
+        let existing = self.file_scope().id_map.get(name).copied();
+        if let Some(idx) = existing {
+            return idx;
+        }
+        let idx = self.var_alloc.new_unique_var(name);
+        self.declare_exported(out, name, idx, true);
+        idx
+    }
+
+    fn emit_pushed_slot(&mut self, out: &mut Program, idx: i32) {
+        self.emit_op(out, Opcode::PushValue);
+        self.emit_index(out, idx);
+        self.stack_size_mgr.inc(1);
+    }
+
+    fn emit_host_call(&mut self, out: &mut Program, callee: i32, args: &[i32]) {
+        self.emit_pushed_slot(out, callee);
+        for &arg in args {
+            self.emit_pushed_slot(out, arg);
+        }
+        self.emit_op(out, Opcode::Call);
+        self.emit_index(out, args.len() as i32);
+        self.stack_size_mgr.dec(args.len() as i32);
+    }
+
+    fn make_cleanup_ops(callee: i32, iter_idx: i32) -> Vec<i32> {
+        vec![Opcode::PushValue as i32, callee,
+             Opcode::PushValue as i32, iter_idx,
+             Opcode::Call as i32, 1,
+             Opcode::Pop as i32]
+    }
+
     // ---------------- 语句遍历 ----------------
 
     fn visit_prog(&mut self, p: &Prog, out: &mut Program) {
@@ -541,6 +598,141 @@ impl Compiler {
             terminated = self.stmt_terminates;
         }
         self.stmt_terminates = terminated;
+    }
+
+    fn visit_for_stmt(
+        &mut self,
+        line: i32,
+        kind: ast::ForKind,
+        init: &Option<Box<Stmt>>,
+        cond: &Option<Box<Expr>>,
+        step: &Option<Box<Stmt>>,
+        ident: &str,
+        expr: &Option<Box<Expr>>,
+        prog: &Prog,
+        out: &mut Program,
+    ) {
+        let _ = line;
+        let ws = self.push_while_scope();
+        self.push_block_scope();
+        let wrapper = self.scope_stack.len() - 1;
+        let mut slot_map: Vec<(String, i32)> = Vec::new();
+        let mut iter_idx = -1;
+        if kind == ast::ForKind::In {
+            let p = self.iterator.prefix.clone();
+            for tail in ["create", "at_end", "value", "next", "delete"] {
+                let name = format!("{}{}", p, tail);
+                let idx = self.ensure_implicit_export(out, &name);
+                slot_map.push((tail.to_string(), idx));
+            }
+            iter_idx = self.var_alloc.new_var(); // 内部槽，不进 id_map
+            self.emit_op(out, Opcode::PushId);
+            self.emit_index(out, iter_idx);
+            self.stack_size_mgr.inc(1);
+            let create = slot_map.iter().find(|x| x.0 == "create").unwrap().1;
+            self.emit_host_call(out, create, &[]);
+            self.emit_op(out, Opcode::Assign);
+            self.stack_size_mgr.dec(2);
+            let delete = slot_map.iter().find(|x| x.0 == "delete").unwrap().1;
+            self.scope_stack[ws].exit_cleanup = Self::make_cleanup_ops(delete, iter_idx);
+        } else if let Some(init_stmt) = init {
+            self.visit_stmt(init_stmt, out);
+        }
+
+        self.scope_stack[ws].start_index = self.code_size(out);
+        let mut cond_pos = -1;
+        if kind == ast::ForKind::In {
+            let at_end = slot_map.iter().find(|x| x.0 == "at_end").unwrap().1;
+            self.emit_host_call(out, at_end, &[iter_idx]);
+            self.emit_op(out, Opcode::Not); // at_end 真 = 耗尽；If 是假才跳
+            self.emit_op(out, Opcode::If);
+            self.stack_size_mgr.dec(1);
+            cond_pos = self.emit_placeholder(out);
+        } else if let Some(c) = cond {
+            self.visit_expr(c, out);
+            self.emit_op(out, Opcode::If);
+            self.stack_size_mgr.dec(1);
+            cond_pos = self.emit_placeholder(out);
+        }
+
+        let saved_saw_break = self.saw_break;
+        self.saw_break = false;
+        if kind == ast::ForKind::In {
+            self.push_block_scope();
+            let bs = self.scope_stack.len() - 1;
+            let var_idx = self.var_alloc.new_var();
+            if self.scope_stack[bs].id_map.contains_key(ident) {
+                self.error(line, &format!("duplicate declaration of '{}'. ", ident));
+                self.var_alloc.free_var(var_idx);
+            } else {
+                self.declare_local(bs, ident, var_idx);
+                self.emit_op(out, Opcode::PushId);
+                self.emit_index(out, var_idx);
+                self.stack_size_mgr.inc(1);
+                let value = slot_map.iter().find(|x| x.0 == "value").unwrap().1;
+                self.emit_host_call(out, value, &[iter_idx]);
+                self.emit_op(out, Opcode::Assign);
+                self.stack_size_mgr.dec(2);
+            }
+            self.visit_prog(prog, out);
+            if !self.stmt_terminates {
+                self.splice_defers(bs, out);
+            }
+            self.scope_stack[bs].defers.clear();
+            let freed: Vec<i32> = self.scope_stack[bs].id_map.values().copied().collect();
+            self.pop_scope();
+            for idx in freed {
+                self.var_alloc.free_var(idx);
+            }
+        } else {
+            self.visit_body_as_block(prog, out);
+        }
+        let body_term = self.stmt_terminates;
+        let body_saw_break = self.saw_break;
+        self.saw_break = saved_saw_break;
+
+        let emit_step = !body_term || !self.scope_stack[ws].continue_indices.is_empty();
+        let step_start = self.code_size(out);
+        if emit_step {
+            if kind == ast::ForKind::In {
+                let next = slot_map.iter().find(|x| x.0 == "next").unwrap().1;
+                self.emit_host_call(out, next, &[iter_idx]);
+                self.emit_op(out, Opcode::Pop);
+                self.stack_size_mgr.dec(1);
+            } else if let Some(st) = step {
+                self.visit_stmt(st, out);
+            }
+            self.emit_op(out, Opcode::GoTo);
+            let start = self.scope_stack[ws].start_index;
+            self.emit_index(out, start);
+        }
+        let continues: Vec<i32> = self.scope_stack[ws].continue_indices.clone();
+        let start = self.scope_stack[ws].start_index;
+        for pos in continues {
+            self.patch_index(out, pos, if emit_step { step_start } else { start });
+        }
+
+        let loop_end = self.code_size(out);
+        let cleanup = self.scope_stack[ws].exit_cleanup.clone();
+        out.opcodes.extend(cleanup);
+        let breaks: Vec<i32> = self.scope_stack[ws].break_indices.clone();
+        for pos in breaks {
+            self.patch_index(out, pos, loop_end);
+        }
+        if cond_pos >= 0 {
+            self.patch_index(out, cond_pos, loop_end);
+        }
+
+        self.stmt_terminates = kind == ast::ForKind::Classic && cond.is_none() && !body_saw_break;
+        let freed: Vec<i32> = self.scope_stack[wrapper].id_map.values().copied().collect();
+        self.pop_scope(); // wrapper
+        for idx in freed {
+            self.var_alloc.free_var(idx);
+        }
+        if iter_idx >= 0 {
+            self.var_alloc.free_var(iter_idx);
+        }
+        self.pop_scope(); // WhileScope
     }
 
     fn visit_stmt(&mut self, s: &Stmt, out: &mut Program) {
@@ -596,6 +788,9 @@ impl Compiler {
                 for i in (0..self.scope_stack.len()).rev() {
                     if matches!(self.scope_stack[i].kind, ScopeKind::Block | ScopeKind::File) {
                         self.splice_defers(i, out);
+                    } else if self.scope_stack[i].kind == ScopeKind::While {
+                        let cleanup = self.scope_stack[i].exit_cleanup.clone();
+                        out.opcodes.extend(cleanup);
                     }
                 }
                 for e in exprs {
@@ -756,6 +951,11 @@ impl Compiler {
                 for pos in breaks {
                     self.patch_index(out, pos, self.code_size(out));
                 }
+                let continues: Vec<i32> = self.scope_stack[ws].continue_indices.clone();
+                let start = self.scope_stack[ws].start_index;
+                for pos in continues {
+                    self.patch_index(out, pos, start);
+                }
                 // [偏离参考实现 4] 条件可省。参考实现这里无条件回填
                 // case_goto_end_pos，无条件 while 时它会写成 code[0] = len(code)，
                 // 把第一条指令改成跳转目标。
@@ -801,6 +1001,9 @@ impl Compiler {
                 self.stack_size_mgr.dec(1);
                 self.emit_op(out, Opcode::Assign);
                 self.stack_size_mgr.dec(2);
+            }
+            Stmt::For { line, kind, init, cond, step, ident, expr, prog } => {
+                self.visit_for_stmt(*line, *kind, init, cond, step, ident, expr, prog, out);
             }
             Stmt::Break(line) => {
                 // 找最内层 WhileScope。途中先撞到 defer 载荷边界 = 目标循环在
@@ -860,8 +1063,8 @@ impl Compiler {
                     }
                 }
                 self.emit_op(out, Opcode::GoTo);
-                let start = self.scope_stack[ws].start_index;
-                self.emit_index(out, start);
+                let pos = self.emit_placeholder(out);
+                self.scope_stack[ws].continue_indices.push(pos);
                 self.stmt_terminates = true;
             }
             Stmt::Defer { line, stmt } => {

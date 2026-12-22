@@ -392,6 +392,42 @@ void runStmtTests() {
     auto r = parseAll(u"a += 1 b;");
     EXPECT_PERR_HAS(r, "expected \";\" at end of compound assign statement. ", "S-53");
   }
+  {  // S-54 for 的两种别名直接折成 WhileStmt（OQ-13）
+    auto r1 = parseAll(u"for { a; }");
+    EXPECT_PSTMT_SHAPE(r1, 0, "While(null){ExprStmt(Ident(a))}", "S-54");
+    EXPECT_PERR_COUNT(r1, 0, "S-54");
+    auto r2 = parseAll(u"for a { b; }");
+    EXPECT_PSTMT_SHAPE(r2, 0, "While(Ident(a)){ExprStmt(Ident(b))}", "S-54");
+    EXPECT_PERR_COUNT(r2, 0, "S-54");
+  }
+  {  // S-55 三段式：init 可为 let / 表达式，三段可省
+    auto r1 = parseAll(u"for let i = 0; i < 3; i += 1 { a; }");
+    EXPECT_PSTMT_SHAPE(
+        r1, 0,
+        "For(Let[i]=Int(0); Bin(LT, Ident(i), Int(3)); "
+        "CompAssign(AddAssign, Ident(i), Int(1))){ExprStmt(Ident(a))}",
+        "S-55");
+    EXPECT_PERR_COUNT(r1, 0, "S-55");
+    auto r2 = parseAll(u"for ; ; { }");
+    EXPECT_PSTMT_SHAPE(r2, 0, "For(null; null; null){}", "S-55");
+    EXPECT_PERR_COUNT(r2, 0, "S-55");
+    auto r3 = parseAll(u"for i; i; i { }");
+    EXPECT_PSTMT_SHAPE(r3, 0,
+                       "For(ExprStmt(Ident(i)); Ident(i); ExprStmt(Ident(i))){}",
+                       "S-55");
+    EXPECT_PERR_COUNT(r3, 0, "S-55");
+  }
+  {  // S-56 for-in 产中性 ForIn 节点
+    auto r = parseAll(u"for x in xs { a; }");
+    EXPECT_PSTMT_SHAPE(r, 0, "ForIn(x, Ident(xs)){ExprStmt(Ident(a))}", "S-56");
+    EXPECT_PERR_COUNT(r, 0, "S-56");
+  }
+  {  // S-57 for 缺 { / } 报错
+    auto r1 = parseAll(u"for a");
+    EXPECT_PERR_HAS(r1, "expected \"{\" in for statement. ", "S-57");
+    auto r2 = parseAll(u"for a { b; ");
+    EXPECT_PERR_HAS(r2, "expected \"}\" at end of for statement. ", "S-57");
+  }
 }
 
 }  // namespace Test

@@ -356,6 +356,89 @@ public sealed class Parser
         return stmt;
     }
 
+    private Stmt? ParseForStmt(int depth)
+    {
+        if (_aborted) return null;
+        int line = _cur.Line;
+        var stmt = new ForStmt(line);
+        NextToken(); // 跳过 for
+        bool threePart = false;
+
+        if (_cur.Type == TokenType.Ident && PeekToken.Type == TokenType.In)
+        {
+            stmt.Kind = ForKind.In;
+            stmt.Ident = _cur.Parsed;
+            NextToken(); // 到 in
+            NextToken(); // 到 expr 起点
+            stmt.Expr = ParseExpr(Precedence.Lowest, depth);
+            NextToken(); // 到 {
+        }
+        else
+        {
+            stmt.Kind = ForKind.Classic;
+            if (_cur.Type == TokenType.LBrace)
+            {
+                // for { }
+            }
+            else if (_cur.Type == TokenType.Let)
+            {
+                stmt.Init = ParseLetStmt(depth);
+                if (_cur.Type == TokenType.Semi) NextToken();
+                threePart = true;
+            }
+            else if (_cur.Type == TokenType.Semi)
+            {
+                NextToken(); // 吃掉 init 空位
+                threePart = true;
+            }
+            else
+            {
+                var first = ParseExpr(Precedence.Lowest, depth);
+                if (first is null) return null;
+                NextToken(); // 到分隔符
+                if (_cur.Type == TokenType.Semi)
+                {
+                    stmt.Init = new ExprStmt(first.Line) { Expr = first };
+                    NextToken(); // 吃掉 ;
+                    threePart = true;
+                }
+                else
+                {
+                    stmt.Cond = first;
+                }
+            }
+            if (threePart)
+            {
+                if (_cur.Type != TokenType.Semi)
+                    stmt.Cond = ParseExpr(Precedence.Lowest, depth);
+                NextToken(); // 到第二个 ; 或 {
+                if (_cur.Type == TokenType.Semi) NextToken();
+                if (_cur.Type != TokenType.LBrace)
+                    stmt.Step = ParseExprOrAssignStmt(depth, false);
+            }
+        }
+
+        if (_cur.Type != TokenType.LBrace)
+        {
+            Error(_cur.Line, "expected \"{\" in for statement. ");
+            return stmt;
+        }
+        NextToken(); // 跳过 {
+        stmt.Prog = new Prog();
+        ParseProg(stmt.Prog, false, depth + 1);
+        if (_cur.Type != TokenType.RBrace)
+        {
+            Error(_cur.Line, "expected \"}\" at end of for statement. ");
+            return stmt;
+        }
+        NextToken();
+        if (!threePart && stmt.Kind == ForKind.Classic)
+        {
+            return new WhileStmt(line) { Cond = stmt.Cond, Prog = stmt.Prog };
+        }
+        return stmt;
+    }
+
     private BreakStmt ParseBreakStmt(int depth)
     {
         _ = depth;
@@ -410,6 +493,7 @@ public sealed class Parser
             case TokenType.LBrace: stmt = ParseBlockStmt(depth); break;
             case TokenType.If: stmt = ParseIfStmt(depth); break;
             case TokenType.While: stmt = ParseWhileStmt(depth); break;
+            case TokenType.For: stmt = ParseForStmt(depth); break;
             case TokenType.Break: stmt = ParseBreakStmt(depth); break;
             case TokenType.Continue: stmt = ParseContinueStmt(depth); break;
             case TokenType.Defer: stmt = ParseDeferStmt(depth); break;
@@ -422,14 +506,14 @@ public sealed class Parser
         TokenType.AddAssign or TokenType.SubAssign or TokenType.MulAssign or
         TokenType.DivAssign or TokenType.ModAssign or TokenType.IDivAssign or TokenType.PowAssign;
 
-    private Stmt? ParseExprOrAssignStmt(int depth)
+    private Stmt? ParseExprOrAssignStmt(int depth, bool expectSemi = true)
     {
         var leftExpr = ParseExpr(Precedence.Lowest, depth);
         if (leftExpr is null) return null; // 超限中止：下面要读 leftExpr.Line
-        NextToken(); // 到达 = 或 ;
+        NextToken(); // 到达 = / 复合赋值 / 分隔符
         if (_cur.Type == TokenType.Semi)
         {
-            NextToken(); // 跳过 ;
+            if (expectSemi) NextToken(); // 跳过 ;
             return new ExprStmt(leftExpr.Line) { Expr = leftExpr };
         }
         if (_cur.Type == TokenType.Assign)
@@ -437,9 +521,12 @@ public sealed class Parser
             NextToken(); // 跳过 =
             var a = new AssignStmt(leftExpr.Line) { LeftExpr = leftExpr };
             a.RightExpr = ParseExpr(Precedence.Lowest, depth);
-            NextToken(); // 到达 ;
-            if (_cur.Type != TokenType.Semi) Error(_cur.Line, "expected \";\" at end of assign statement. ");
-            NextToken();
+            NextToken(); // 到达 ; 或 {
+            if (expectSemi)
+            {
+                if (_cur.Type != TokenType.Semi) Error(_cur.Line, "expected \";\" at end of assign statement. ");
+                NextToken();
+            }
             return a;
         }
         if (IsCompoundAssign(_cur.Type))
@@ -448,14 +535,23 @@ public sealed class Parser
             NextToken();
             var ca = new CompoundAssignStmt(leftExpr.Line) { Op = op, LeftExpr = leftExpr };
             ca.RightExpr = ParseExpr(Precedence.Lowest, depth);
-            NextToken();
-            if (_cur.Type != TokenType.Semi) Error(_cur.Line, "expected \";\" at end of compound assign statement. ");
-            NextToken();
+            NextToken(); // 到达 ; 或 {
+            if (expectSemi)
+            {
+                if (_cur.Type != TokenType.Semi) Error(_cur.Line, "expected \";\" at end of compound assign statement. ");
+                NextToken();
+            }
             return ca;
         }
-        Error(_cur.Line, "expected \";\" or \"=\". ");
+        if (!expectSemi && _cur.Type == TokenType.LBrace)
+        {
+            // 三段式 step 的裸表达式，后面直接接 {
+        }
+        else
+        {
+            Error(_cur.Line, expectSemi ? "expected \";\" or \"=\". " : "expected \"{\" at end of for step. ");
+        }
         // 不推进：当前 token 不是合法的语句边界，留给下一轮语句解析。
-        // 否则会吞掉后续语句（f(1, 2 x; y; 里的 x; 被吞）。
         return new ExprStmt(leftExpr.Line) { Expr = leftExpr };
     }
 

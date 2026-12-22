@@ -40,6 +40,7 @@ const keywords = [_]Keyword{
     .{ .name = "if", .typ = .If },            .{ .name = "elif", .typ = .Elif },
     .{ .name = "else", .typ = .Else },        .{ .name = "let", .typ = .Let },
     .{ .name = "return", .typ = .Return },    .{ .name = "while", .typ = .While },
+    .{ .name = "for", .typ = .For },          .{ .name = "in", .typ = .In },
     .{ .name = "break", .typ = .Break },      .{ .name = "continue", .typ = .Continue },
     .{ .name = "defer", .typ = .Defer },      .{ .name = "null", .typ = .Null },
     .{ .name = "false", .typ = .False_ },     .{ .name = "true", .typ = .True_ },

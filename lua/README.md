@@ -141,20 +141,21 @@ local back = stope.utf.utf16_to_utf8(stope.basic_vm.str_bytes(s))
 ## 测试
 
 ```
-[1/8] 词法（golden_lex.txt）                        656 条（164 条用例）
-[2/8] 二进制数组 + 常量折叠（golden_binarr.txt）       87 条（86 条用例）
-[3/8] 语法（golden.txt）                           1434 条（239 条用例）
-[4/8] 编译器（golden.txt）                          717 条（239 条用例）
-[5/8] 嵌套深度上限                                    21 条
-[6/8] 反汇编（golden_disasm.txt）                     17 条（12 条用例）
-[7/8] STML（stml_cases.txt + golden_stml.txt）      634 条（126 条用例）
-[8/8] 参考执行器                                     142 条
+[1/9] 词法（golden_lex.txt）                        680 条（170 条用例）
+[2/9] 二进制数组 + 常量折叠（golden_binarr.txt）       87 条（86 条用例）
+[3/9] 语法（golden.txt）                           1495 条（249 条用例）
+[4/9] 编译器（golden.txt）                          747 条（249 条用例）
+[5/9] `.` 取成员（本地）                              15 条
+[6/9] 嵌套深度上限                                    21 条
+[7/9] 反汇编（golden_disasm.txt）                     17 条（12 条用例）
+[8/9] STML（stml_cases.txt + golden_stml.txt）      634 条（126 条用例）
+[9/9] 参考执行器                                     142 条
 -------------------------------------------------------
-全部通过：共 3299 条断言
+全部通过：共 3838 条断言
 ```
 
 测试跑器是**普通脚本**，不是测试框架：`tests/report.lua` 只有「比一下、记一文」，
-`tests/run_tests.lua` 依次跑八组。输出格式与 Python / GDScript / C# 的跑器刻意做成
+`tests/run_tests.lua` 依次跑九组。输出格式与 Python / GDScript / C# 的跑器刻意做成
 同一副样子，方便几条命令横向对照。golden 数据的转义约定照抄 `python/tests/golden.py`：
 `golden.txt` / `golden_disasm.txt` 的字段解一层、`SRC` 解两层；`golden_lex.txt` 的
 `SRC` 用 `unescape_lex`（多认 `\v` `\f`）、其余不解；`golden_stml.txt` 一律不解。

@@ -473,6 +473,8 @@ impl Lexer {
             "let" => TokenType::Let,
             "return" => TokenType::Return,
             "while" => TokenType::While,
+            "for" => TokenType::For,
+            "in" => TokenType::In,
             "break" => TokenType::Break,
             "continue" => TokenType::Continue,
             "defer" => TokenType::Defer,

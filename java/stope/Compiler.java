@@ -19,6 +19,11 @@ public final class Compiler {
         public String prefix = "__obj:at:"; // Prefix 模式用的前缀，拼在成员名前
     }
 
+    /** OQ-13：for-in 降级用的宿主函数前缀（与 memberAccess 对齐）。 */
+    public static final class IteratorConfig {
+        public String prefix = "__iter:";
+    }
+
     private static final class Deferred {
         final Stmt stmt; final int line; final int orderBaseline;
         Deferred(Stmt s, int l, int o) { stmt = s; line = l; orderBaseline = o; }
@@ -32,6 +37,8 @@ public final class Compiler {
     private static final class WhileScope {
         int startIndex = 0;
         final List<Integer> breakIndices = new ArrayList<>();
+        final List<Integer> continueIndices = new ArrayList<>(); // OQ-13: while→循环头, for→step/next
+        final List<Integer> exitCleanup = new ArrayList<>();    // OQ-13: 整环清理字节码 (__iter:delete)
     }
     private static final class Scope {
         final boolean isWhile;
@@ -62,6 +69,8 @@ public final class Compiler {
     private int curLine = -1;
     // `.` 的语法糖配置（默认 Subscript）；跨 compile() 保留，只在构造时设定。
     private MemberAccessConfig memberAccess;
+    // OQ-13 for-in 降级用的宿主函数前缀（默认 "__iter:"）。
+    private IteratorConfig iterator = new IteratorConfig();
 
     /** 旧调用保持不变：默认 Subscript / "__obj:at:"。 */
     public Compiler(Program out, Opcode.CustomOpcodeConfig cfg) {
@@ -78,6 +87,7 @@ public final class Compiler {
 
     /** 成员函数式设置：配置入口不随新配置项增长。 */
     public void setMemberAccess(MemberAccessConfig ma) { this.memberAccess = ma; }
+    public void setIteratorConfig(IteratorConfig it) { this.iterator = it; }
     public void setCustomOpcodes(Opcode.CustomOpcodeConfig cfg) { this.custom = cfg; }
 
     private void resetCompile() {
@@ -264,6 +274,7 @@ public final class Compiler {
         else if (s instanceof BlockStmt x) visitBodyAsBlock(x.prog);
         else if (s instanceof IfStmt x) visitIf(x);
         else if (s instanceof WhileStmt x) visitWhile(x);
+        else if (s instanceof ForStmt x) visitFor(x);
         else if (s instanceof AssignStmt x) {
             if (x.left instanceof IdentExpr id) {
                 int idx = identSlot(id.name);
@@ -317,8 +328,15 @@ public final class Compiler {
                 addError(curLine, "\"return\" cannot be used in a defer statement. ");
                 return;
             }
-        for (int i = scopes.size() - 1; i >= 0; i--)
-            if (!scopes.get(i).isWhile) spliceDefers(scopes.get(i).block);
+        for (int i = scopes.size() - 1; i >= 0; i--) {
+            Scope sc = scopes.get(i);
+            if (!sc.isWhile) {
+                spliceDefers(sc.block);
+            } else {
+                // OQ-13：整环清理挂在 WhileScope 这一层，体块 defer 之后、外层 defer 之前。
+                spliceExitCleanup(sc.whileScope);
+            }
+        }
         for (Expr e : es) visitExpr(e);
         emitOp(Opcode.Return); emitIndex(es.size());
         if (es.size() > prog.maxReturnNum) prog.maxReturnNum = es.size();
@@ -434,9 +452,123 @@ public final class Compiler {
         sawBreak = savedSawBreak;
         if (!bodyTerm) { emitOp(Opcode.GoTo); emitIndex(ws.startIndex); }
         for (int pos : ws.breakIndices) patchIndex(pos, codeSize());
+        for (int pos : ws.continueIndices) patchIndex(pos, ws.startIndex); // 普通 while 回到循环头
         if (caseGotoEnd >= 0) patchIndex(caseGotoEnd, codeSize());
         stmtTerminates = ((w.cond == null || (condConst && truth)) && !bodySawBreak);
         popScope();
+    }
+
+    // ------------------------------------------------------------ OQ-13：for 降级
+    private void emitPushedSlot(int idx) {
+        emitOp(Opcode.PushValue); emitIndex(idx); stack.inc(1);
+    }
+    private void emitHostCall(int callee, int[] args) {
+        emitPushedSlot(callee);
+        for (int a : args) emitPushedSlot(a);
+        emitOp(Opcode.Call); emitIndex(args.length); stack.dec(args.length);
+    }
+    private static List<Integer> makeCleanupOps(int callee, int iterIdx) {
+        return List.of(Opcode.PushValue, callee, Opcode.PushValue, iterIdx, Opcode.Call, 1, Opcode.Pop);
+    }
+    private int ensureImplicitExport(String name) {
+        BlockScope fs = fileScope();
+        Integer existing = fs.idMap.get(name);
+        if (existing != null) return existing;
+        int idx = newUniqueVar(name);
+        declareExported(name, idx, true);
+        return idx;
+    }
+    private void spliceExitCleanup(WhileScope ws) {
+        prog.opcodes.addAll(ws.exitCleanup);
+    }
+
+    private void visitFor(ForStmt f) {
+        WhileScope ws = pushWhileScope();
+        BlockScope wrapper = pushBlockScope(); // init / 迭代器槽的外层块
+        int iterIdx = -1;
+        int create = -1, atEnd = -1, value = -1, next = -1, del = -1;
+
+        if (f.kind == Ast.ForKind.IN) {
+            String p = iterator.prefix;
+            create = ensureImplicitExport(p + "create");
+            atEnd = ensureImplicitExport(p + "at_end");
+            value = ensureImplicitExport(p + "value");
+            next = ensureImplicitExport(p + "next");
+            del = ensureImplicitExport(p + "delete");
+            // 迭代器用内部槽：不进 idMap。
+            iterIdx = newVar();
+            // Assign 要 [ref, value]：先压槽 ref，再让 create 结果落栈顶。
+            emitOp(Opcode.PushId); emitIndex(iterIdx); stack.inc(1);
+            emitHostCall(create, new int[0]);
+            emitOp(Opcode.Assign); stack.dec(2);
+            ws.exitCleanup.addAll(makeCleanupOps(del, iterIdx));
+        } else if (f.init != null) {
+            visitStmt(f.init);
+        }
+
+        ws.startIndex = codeSize();
+        int condPos = -1;
+        if (f.kind == Ast.ForKind.IN) {
+            emitHostCall(atEnd, new int[]{iterIdx});
+            // at_end 真 = 耗尽；If 假才跳，故先取反。
+            emitOp(Opcode.Not); emitOp(Opcode.If); stack.dec(1);
+            condPos = emitPlaceholder();
+        } else if (f.cond != null) {
+            visitExpr(f.cond); emitOp(Opcode.If); stack.dec(1);
+            condPos = emitPlaceholder();
+        }
+
+        boolean savedSawBreak = sawBreak;
+        sawBreak = false;
+        if (f.kind == Ast.ForKind.IN) {
+            // 循环变量绑在体块内：一个槽，运行期每轮覆盖。
+            BlockScope bs = pushBlockScope();
+            int varIdx = newVar();
+            if (bs.idMap.containsKey(f.ident)) {
+                addError(curLine, "duplicate declaration of '" + f.ident + "'. ");
+                freeVar(varIdx);
+                varIdx = -1;
+            } else {
+                declareLocal(bs, f.ident, varIdx);
+                emitOp(Opcode.PushId); emitIndex(varIdx); stack.inc(1);
+                emitHostCall(value, new int[]{iterIdx});
+                emitOp(Opcode.Assign); stack.dec(2);
+            }
+            visitProg(f.prog);
+            if (!stmtTerminates) spliceDefers(bs);
+            bs.defers.clear();
+            popScope();
+            for (int v : bs.idMap.values()) freeVar(v);
+        } else {
+            visitBodyAsBlock(f.prog);
+        }
+        boolean bodyTerm = stmtTerminates;
+        boolean bodySawBreak = sawBreak;
+        sawBreak = savedSawBreak;
+
+        // step / next：正常落到循环尾，或 continue 跳进来。
+        boolean emitStep = !bodyTerm || !ws.continueIndices.isEmpty();
+        int stepStart = codeSize();
+        if (emitStep) {
+            if (f.kind == Ast.ForKind.IN) {
+                emitHostCall(next, new int[]{iterIdx}); emitOp(Opcode.Pop); stack.dec(1);
+            } else if (f.step != null) {
+                visitStmt(f.step);
+            }
+            emitOp(Opcode.GoTo); emitIndex(ws.startIndex);
+        }
+        for (int pos : ws.continueIndices) patchIndex(pos, emitStep ? stepStart : ws.startIndex);
+
+        int loopEnd = codeSize();
+        prog.opcodes.addAll(ws.exitCleanup);
+        for (int pos : ws.breakIndices) patchIndex(pos, loopEnd);
+        if (condPos >= 0) patchIndex(condPos, loopEnd);
+
+        stmtTerminates = f.kind == Ast.ForKind.CLASSIC && f.cond == null && !bodySawBreak;
+        popScope(); // wrapper
+        for (int v : wrapper.idMap.values()) freeVar(v);
+        if (iterIdx >= 0) freeVar(iterIdx);
+        popScope(); // WhileScope
     }
 
     private int findWhileIdx() {
@@ -470,7 +602,8 @@ public final class Compiler {
         if (wi < 0) { addError(curLine, "cannot use \"continue\" outside of a loop. "); return; }
         spliceDefersAbove(wi);
         emitOp(Opcode.GoTo);
-        emitIndex(scopes.get(wi).whileScope.startIndex);
+        // OQ-13：目标由循环末尾回填（while → 循环头，for → step / next）。
+        scopes.get(wi).whileScope.continueIndices.add(emitPlaceholder());
         stmtTerminates = true;
     }
 

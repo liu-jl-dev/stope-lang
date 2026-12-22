@@ -44,6 +44,7 @@ enum class NodeType {
   MemberExpr,
   CompoundAssignStmt,  // OQ-14：复合赋值语句（中性节点，降级在 Compiler）。
                        // 追加末尾不动存量编号（MemberExpr 仍是 29）。
+  ForStmt,             // OQ-13：for 语句（中性节点，降级在 Compiler）。
 };
 
 struct Node {
@@ -132,6 +133,20 @@ struct CompoundAssignStmt : Stmt {
   std::unique_ptr<Expr> leftExpr;
   std::unique_ptr<Expr> rightExpr;
   CompoundAssignStmt() { type = NodeType::CompoundAssignStmt; }
+};
+// for_stmt（OQ-13）：前两种写法在 Parser 折叠成 WhileStmt，这里只承载
+// 三段式与 for-in。中性节点：init / step 是语句（分号由 Parser 吃掉），
+// cond / expr 是表达式，prog 是循环体。降级放 Compiler。
+enum class ForKind { Classic, In };
+struct ForStmt : Stmt {
+  ForKind kind = ForKind::Classic;
+  std::unique_ptr<Stmt> init;
+  std::unique_ptr<Expr> cond;
+  std::unique_ptr<Stmt> step;
+  std::u16string ident;  // for-in 的循环变量
+  std::unique_ptr<Expr> expr;  // for-in 的可迭代表达式
+  Prog prog;
+  ForStmt() { type = NodeType::ForStmt; }
 };
 // break_stmt : "break" ";"
 struct BreakStmt : Stmt {

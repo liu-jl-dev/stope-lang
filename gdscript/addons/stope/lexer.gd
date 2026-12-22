@@ -1,11 +1,11 @@
 # 不注册 class_name，避免占用全局类命名空间；依赖以 preload 常量引入，名字与 stope.gd 门面的键一致。
 const Opcode = preload("res://addons/stope/opcode.gd")
 
-# 18 个关键字
+# 20 个关键字
 const key_words := {
 	'idiv':Token.Type.IDiv,'if':Token.Type.If,'not':Token.Type.Not,'and':Token.Type.And,
 	'or':Token.Type.Or,'elif':Token.Type.Elif,'else':Token.Type.Else,'let':Token.Type.Let,
-	'return':Token.Type.Return,'while':Token.Type.While,'break':Token.Type.Break,'continue':Token.Type.Continue,
+	'return':Token.Type.Return,'while':Token.Type.While,'for':Token.Type.For,'in':Token.Type.In,'break':Token.Type.Break,'continue':Token.Type.Continue,
 	'defer':Token.Type.Defer,
 	'null':Token.Type.Null,'false':Token.Type.False,'true':Token.Type.True,'args':Token.Type.Args,
 	'argc':Token.Type.Argc,'export':Token.Type.Export}
@@ -76,7 +76,9 @@ class Token:
 		ModAssign,	#  %=
 		IDivAssign,	#  /i=
 		PowAssign,	#  ^=
-	} # 共 56 个
+		For,		#  OQ-13 for
+		In,			#  OQ-13 in
+	} # 共 58 个
 	static func type_name(t:int) -> String:
 		return Type.keys()[t] if t >= 0 and t < Type.size() else str("?", t)
 

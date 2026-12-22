@@ -262,6 +262,13 @@ int main() {
       {"LEX-CA-07", "a ^= b"},
       {"LEX-CA-08", "+= -= *= /= %= /i= ^="},
       {"LEX-CA-09", "a /i = b"},
+      // ---- OQ-13 for 循环关键字 ----
+      {"LEX-FR-01", "for"},
+      {"LEX-FR-02", "in"},
+      {"LEX-FR-03", "for x in xs"},
+      {"LEX-FR-04", "for ; ; { }"},
+      {"LEX-FR-05", "for let i = 0; i < 3; i += 1 { }"},
+      {"LEX-FR-06", "for in"},
   };
   for (auto& c : cs) one(c.id, c.src);
   return 0;

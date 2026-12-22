@@ -25,7 +25,12 @@ const BlockScope = struct {
         };
     }
 };
-const WhileScope = struct { start_index: usize = 0, break_indices: std.ArrayList(usize) };
+const WhileScope = struct {
+    start_index: usize = 0,
+    break_indices: std.ArrayList(usize),
+    continue_indices: std.ArrayList(usize), // OQ-13：while→循环头，for→step/next
+    exit_cleanup: std.ArrayList(u16), // OQ-13：整环清理字节码（__iter:delete）
+};
 
 const ScopeTag = enum { block, while_ };
 const Scope = struct {
@@ -60,6 +65,11 @@ pub const MemberAccessConfig = struct {
     prefix: []const u8 = "__obj:at:", // Prefix 模式用的前缀，拼在成员名前
 };
 
+/// OQ-13：for-in 降级用的宿主函数前缀（与 memberAccess 对齐）。
+pub const IteratorConfig = struct {
+    prefix: []const u8 = "__iter:",
+};
+
 pub const Compiler = struct {
     alloc: std.mem.Allocator,
     prog: *Program,
@@ -77,6 +87,8 @@ pub const Compiler = struct {
     cur_line: i32 = -1,
     // `.` 的语法糖配置（默认 Subscript）；跨 compile() 保留，只在 init 时设定。
     member_access: MemberAccessConfig = .{},
+    // OQ-13 for-in 降级用的宿主函数前缀（默认 "__iter:"）。
+    iterator: IteratorConfig = .{},
 
     /// 旧调用保持不变：默认 Subscript / "__obj:at:"。
     pub fn init(alloc: std.mem.Allocator, out: *Program, custom: ?*op.CustomOpcodeConfig) !Compiler {
@@ -103,6 +115,9 @@ pub const Compiler = struct {
     /// 成员函数式设置：配置入口不随新配置项增长。
     pub fn setMemberAccess(self: *Compiler, ma: MemberAccessConfig) void {
         self.member_access = ma;
+    }
+    pub fn setIteratorConfig(self: *Compiler, it: IteratorConfig) void {
+        self.iterator = it;
     }
     pub fn setCustomOpcodes(self: *Compiler, custom: ?*op.CustomOpcodeConfig) void {
         self.custom = custom;
@@ -200,7 +215,11 @@ pub const Compiler = struct {
     }
     fn pushWhileScope(self: *Compiler) anyerror!*WhileScope {
         const ws = try self.alloc.create(WhileScope);
-        ws.* = .{ .break_indices = std.ArrayList(usize).empty };
+        ws.* = .{
+            .break_indices = std.ArrayList(usize).empty,
+            .continue_indices = std.ArrayList(usize).empty,
+            .exit_cleanup = std.ArrayList(u16).empty,
+        };
         try self.scopes.append(self.alloc, .{ .tag = .while_, .while_ = ws });
         return ws;
     }
@@ -375,6 +394,7 @@ pub const Compiler = struct {
             },
             .if_stmt => |iv| try self.visitIf(iv),
             .while_stmt => |w| try self.visitWhile(w),
+            .for_stmt => |f| try self.visitFor(f),
             .assign_stmt => |a| {
                 if (a.left.data == .ident_expr) {
                     const name = a.left.data.ident_expr;
@@ -456,7 +476,13 @@ pub const Compiler = struct {
         i = self.scopes.items.len;
         while (i > 0) {
             i -= 1;
-            if (self.scopes.items[i].tag == .block) try self.spliceDefers(self.scopes.items[i].block.?);
+            const sc = self.scopes.items[i];
+            if (sc.tag == .block) {
+                try self.spliceDefers(sc.block.?);
+            } else if (sc.tag == .while_) {
+                // OQ-13：整环清理挂在 WhileScope 这一层，体块 defer 之后、外层 defer 之前。
+                try self.spliceExitCleanup(sc.while_.?);
+            }
         }
         for (es) |e| try self.visitExpr(e);
         try self.emitOp(.Return);
@@ -590,9 +616,151 @@ pub const Compiler = struct {
             try self.emitIndex(@intCast(ws.start_index));
         }
         for (ws.break_indices.items) |pos| try self.patchIndex(pos, self.codeSize());
+        for (ws.continue_indices.items) |pos| try self.patchIndex(pos, ws.start_index); // 普通 while 回到循环头
         if (case_goto_end >= 0) try self.patchIndex(@intCast(case_goto_end), self.codeSize());
         self.stmt_terminates = ((w.cond == null or (cond_const and truth.?)) and !body_saw_break);
         self.popScope();
+    }
+
+    // ------------------------------------------------------------ OQ-13：for 降级
+    fn emitPushedSlot(self: *Compiler, idx: i32) anyerror!void {
+        try self.emitOp(.PushValue);
+        try self.emitIndex(idx);
+        self.stack.inc(1);
+    }
+
+    fn emitHostCall(self: *Compiler, callee: i32, args: []const i32) anyerror!void {
+        try self.emitPushedSlot(callee);
+        for (args) |a| try self.emitPushedSlot(a);
+        try self.emitOp(.Call);
+        try self.emitIndex(@intCast(args.len));
+        self.stack.dec(@intCast(args.len));
+    }
+
+    fn makeCleanupOps(alloc: std.mem.Allocator, callee: i32, iter_idx: i32) anyerror!std.ArrayList(u16) {
+        var ops = std.ArrayList(u16).empty;
+        try ops.appendSlice(alloc, &.{ @as(u16, @intFromEnum(Opcode.PushValue)), @intCast(callee), @as(u16, @intFromEnum(Opcode.PushValue)), @intCast(iter_idx), @as(u16, @intFromEnum(Opcode.Call)), 1, @intFromEnum(Opcode.Pop) });
+        return ops;
+    }
+
+    fn ensureImplicitExport(self: *Compiler, name: []const u8) anyerror!i32 {
+        const fs = self.fileScope();
+        if (fs.id_map.get(name)) |existing| return existing;
+        const idx = try self.newUniqueVar(name);
+        try self.declareExported(name, idx, true);
+        return idx;
+    }
+
+    fn spliceExitCleanup(self: *Compiler, ws: *WhileScope) anyerror!void {
+        try self.prog.opcodes.appendSlice(self.alloc, ws.exit_cleanup.items);
+    }
+
+    fn visitFor(self: *Compiler, f: ast.ForData) anyerror!void {
+        const ws = try self.pushWhileScope();
+        const wrapper = try self.pushBlockScope(); // init / 迭代器槽的外层块
+        var iter_idx: i32 = -1;
+        var create: i32 = -1;
+        var at_end: i32 = -1;
+        var value: i32 = -1;
+        var next: i32 = -1;
+        var del: i32 = -1;
+
+        if (f.kind == .in_) {
+            const p = self.iterator.prefix;
+            create = try self.ensureImplicitExport(try std.fmt.allocPrint(self.alloc, "{s}create", .{p}));
+            at_end = try self.ensureImplicitExport(try std.fmt.allocPrint(self.alloc, "{s}at_end", .{p}));
+            value = try self.ensureImplicitExport(try std.fmt.allocPrint(self.alloc, "{s}value", .{p}));
+            next = try self.ensureImplicitExport(try std.fmt.allocPrint(self.alloc, "{s}next", .{p}));
+            del = try self.ensureImplicitExport(try std.fmt.allocPrint(self.alloc, "{s}delete", .{p}));
+            // 迭代器用内部槽：不进 IdMap。
+            iter_idx = try self.newVar();
+            // Assign 要 [ref, value]：先压槽 ref，再让 create 结果落栈顶。
+            try self.emitOp(.PushId);
+            try self.emitIndex(iter_idx);
+            self.stack.inc(1);
+            try self.emitHostCall(create, &.{});
+            try self.emitOp(.Assign);
+            self.stack.dec(2);
+            ws.exit_cleanup = try makeCleanupOps(self.alloc, del, iter_idx);
+        } else if (f.init) |init_stmt| {
+            try self.visitStmt(init_stmt);
+        }
+
+        ws.start_index = self.codeSize();
+        var cond_pos: ?usize = null;
+        if (f.kind == .in_) {
+            try self.emitHostCall(at_end, &.{iter_idx});
+            // at_end 真 = 耗尽；If 假才跳，故先取反。
+            try self.emitOp(.Not);
+            try self.emitOp(.If);
+            self.stack.dec(1);
+            cond_pos = try self.emitPlaceholder();
+        } else if (f.cond) |c| {
+            try self.visitExpr(c);
+            try self.emitOp(.If);
+            self.stack.dec(1);
+            cond_pos = try self.emitPlaceholder();
+        }
+
+        const saved_saw_break = self.saw_break;
+        self.saw_break = false;
+        if (f.kind == .in_) {
+            // 循环变量绑在体块内：一个槽，运行期每轮覆盖。
+            const bs = try self.pushBlockScope();
+            var var_idx = try self.newVar();
+            if (bs.id_map.contains(f.ident)) {
+                try self.addError(self.cur_line, try std.fmt.allocPrint(self.alloc, "duplicate declaration of '{s}'. ", .{f.ident}));
+                try self.freeVar(var_idx);
+                var_idx = -1;
+            } else {
+                try self.declareLocal(bs, f.ident, var_idx);
+                try self.emitOp(.PushId);
+                try self.emitIndex(var_idx);
+                self.stack.inc(1);
+                try self.emitHostCall(value, &.{iter_idx});
+                try self.emitOp(.Assign);
+                self.stack.dec(2);
+            }
+            try self.visitProg(f.prog);
+            if (!self.stmt_terminates) try self.spliceDefers(bs);
+            bs.defers.clearRetainingCapacity();
+            self.popScope();
+            var it = bs.id_map.valueIterator();
+            while (it.next()) |v| try self.freeVar(v.*);
+        } else {
+            try self.visitBodyAsBlock(f.prog);
+        }
+        const body_term = self.stmt_terminates;
+        const body_saw_break = self.saw_break;
+        self.saw_break = saved_saw_break;
+
+        // step / next：正常落到循环尾，或 continue 跳进来。
+        const emit_step = !body_term or ws.continue_indices.items.len > 0;
+        const step_start = self.codeSize();
+        if (emit_step) {
+            if (f.kind == .in_) {
+                try self.emitHostCall(next, &.{iter_idx});
+                try self.emitOp(.Pop);
+                self.stack.dec(1);
+            } else if (f.step) |step_stmt| {
+                try self.visitStmt(step_stmt);
+            }
+            try self.emitOp(.GoTo);
+            try self.emitIndex(@intCast(ws.start_index));
+        }
+        for (ws.continue_indices.items) |pos| try self.patchIndex(pos, if (emit_step) step_start else ws.start_index);
+
+        const loop_end = self.codeSize();
+        try self.prog.opcodes.appendSlice(self.alloc, ws.exit_cleanup.items);
+        for (ws.break_indices.items) |pos| try self.patchIndex(pos, loop_end);
+        if (cond_pos) |cp| try self.patchIndex(cp, loop_end);
+
+        self.stmt_terminates = f.kind == .classic and f.cond == null and !body_saw_break;
+        self.popScope(); // wrapper
+        var wit = wrapper.id_map.valueIterator();
+        while (wit.next()) |v| try self.freeVar(v.*);
+        if (iter_idx >= 0) try self.freeVar(iter_idx);
+        self.popScope(); // WhileScope
     }
 
     fn findWhile(self: *Compiler) ?struct { idx: usize, ws: *WhileScope } {
@@ -659,7 +827,9 @@ pub const Compiler = struct {
         }
         try self.spliceDefersAbove(wi.?);
         try self.emitOp(.GoTo);
-        try self.emitIndex(@intCast(self.scopes.items[wi.?].while_.?.start_index));
+        // OQ-13：目标由循环末尾回填（while → 循环头，for → step / next）。
+        const ws = self.scopes.items[wi.?].while_.?;
+        try ws.continue_indices.append(self.alloc, try self.emitPlaceholder());
         self.stmt_terminates = true;
     }
 

@@ -41,6 +41,7 @@ NodeType[NodeType['AtExpr'] = 27] = 'AtExpr'
 NodeType[NodeType['CustomOpcodeExpr'] = 28] = 'CustomOpcodeExpr'
 NodeType[NodeType['MemberExpr'] = 29] = 'MemberExpr'
 NodeType[NodeType['CompoundAssignStmt'] = 30] = 'CompoundAssignStmt'
+NodeType[NodeType['ForStmt'] = 31] = 'ForStmt'
 Object.freeze(NodeType)
 
 // 10 档优先级，与 cpp/include/stope/common.hpp 的 OpPrecedence 同序同值
@@ -592,6 +593,25 @@ export class CompoundAssignStmt extends Stmt {
   }
 }
 
+export const ForKind = { Classic: 0, In: 1 }
+
+export class ForStmt extends Stmt {
+  constructor(line = -1) {
+    super(line)
+    this.nodeType = NodeType.ForStmt
+    this.kind = ForKind.Classic
+    this.init = null
+    this.cond = null
+    this.step = null
+    this.ident = ''
+    this.expr = null
+    this.prog = new Prog()
+  }
+  toStr(level = 0) {
+    return `${indent(level)}for ... ${this.prog.toStr(level)}`
+  }
+}
+
 export class MemberExpr extends Expr {
   constructor(line = -1) {
     super(line)
@@ -646,6 +666,11 @@ export function shapeStmt(s) {
       return `Assign(${shapeExpr(s.leftExpr)}, ${shapeExpr(s.rightExpr)})`
     case NodeType.CompoundAssignStmt:
       return `CompAssign(${TOK_NAMES[s.op]}, ${shapeExpr(s.leftExpr)}, ${shapeExpr(s.rightExpr)})`
+    case NodeType.ForStmt:
+      if (s.kind === ForKind.In) {
+        return `ForIn(${esc(s.ident)}, ${shapeExpr(s.expr)}){${shapeProg(s.prog)}}`
+      }
+      return `For(${shapeStmt(s.init)}; ${shapeExpr(s.cond)}; ${shapeStmt(s.step)}){${shapeProg(s.prog)}}`
     case NodeType.BreakStmt:
       return 'Break'
     case NodeType.ContinueStmt:

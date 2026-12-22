@@ -577,6 +577,7 @@ const std::map<std::u16string, TokenType> Lexer::keywords{
     {u"if", TokenType::If},         {u"elif", TokenType::Elif},
     {u"else", TokenType::Else},     {u"let", TokenType::Let},
     {u"return", TokenType::Return}, {u"while", TokenType::While},
+    {u"for", TokenType::For},       {u"in", TokenType::In},
     {u"break", TokenType::Break},   {u"continue", TokenType::Continue},
     {u"defer", TokenType::Defer},
     {u"null", TokenType::Null},     {u"false", TokenType::False},

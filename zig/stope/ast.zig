@@ -7,6 +7,16 @@ const TokenType = tok.TokenType;
 pub const LetData = struct { idents: []const []const u8, has_assign: bool, expr: ?*Expr };
 pub const IfData = struct { cond: ?*Expr, first: *Prog, elifs: []const Elif, else_prog: ?*Prog };
 pub const WhileData = struct { cond: ?*Expr, prog: *Prog };
+pub const ForKind = enum { classic, in_ };
+pub const ForData = struct {
+    kind: ForKind,
+    init: ?*Stmt = null,
+    cond: ?*Expr = null,
+    step: ?*Stmt = null,
+    ident: []const u8 = "",
+    expr: ?*Expr = null,
+    prog: *Prog,
+};
 pub const BinaryData = struct { op: TokenType, left: *Expr, right: *Expr };
 
 pub const Elif = struct {
@@ -26,6 +36,7 @@ pub const Stmt = struct {
         block_stmt: *Prog,
         if_stmt: IfData,
         while_stmt: WhileData,
+        for_stmt: ForData,
         assign_stmt: struct { left: *Expr, right: *Expr },
         compound_assign_stmt: struct { op: TokenType, left: *Expr, right: *Expr },
         break_stmt,
@@ -160,6 +171,27 @@ pub const Shaper = struct {
                 try self.w("){");
                 try self.prog(ws.prog);
                 try self.w("}");
+            },
+            .for_stmt => |f| {
+                if (f.kind == .in_) {
+                    try self.w("ForIn(");
+                    try self.w(f.ident);
+                    try self.w(", ");
+                    try self.expr(f.expr);
+                    try self.w("){");
+                    try self.prog(f.prog);
+                    try self.w("}");
+                } else {
+                    try self.w("For(");
+                    try self.stmt(f.init);
+                    try self.w("; ");
+                    try self.expr(f.cond);
+                    try self.w("; ");
+                    try self.stmt(f.step);
+                    try self.w("){");
+                    try self.prog(f.prog);
+                    try self.w("}");
+                }
             },
             .assign_stmt => |a| {
                 try self.w("Assign(");

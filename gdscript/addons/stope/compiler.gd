@@ -39,11 +39,16 @@ class MemberAccessConfig:
 	var mode:int = Mode.Subscript
 	var prefix:String = '__obj:at:'
 
+# OQ-13：for-in 迭代器前缀配置，与 MemberAccessConfig 同构。
+class IteratorConfig:
+	var prefix:String = '__iter:'
+
 class Compiler extends "res://addons/stope/ast_visitor.gd".ASTVisitor:
 	var prog:Program.Program			# 正在写入的 Program，不拥有
 	var custom_opcodes:Opcode.CustomOpcodeConfig	# 可空，只读（不拥有）
 	# `.` 的语法糖配置。默认 Subscript；改 mode/prefix 即切换降级。
 	var member_access:MemberAccessConfig
+	var iterator:IteratorConfig
 	var errors:Array[String] = []
 
 	var var_alloc:VariableAllocator
@@ -65,16 +70,20 @@ class Compiler extends "res://addons/stope/ast_visitor.gd".ASTVisitor:
 	var saw_break:bool = false
 
 	func _init(custom:Opcode.CustomOpcodeConfig = null,
-			member_config:MemberAccessConfig = null) -> void:
+			member_config:MemberAccessConfig = null,
+			iterator_config:IteratorConfig = null) -> void:
 		custom_opcodes = custom
 		set_member_access(member_config)
+		set_iterator_config(iterator_config)
 
 	# 与 C++ 的 Compiler::Reset 一致：清错误、换自定义指令表。
 	func reset(custom:Opcode.CustomOpcodeConfig = null,
-			member_config:MemberAccessConfig = null) -> void:
+			member_config:MemberAccessConfig = null,
+			iterator_config:IteratorConfig = null) -> void:
 		errors = []
 		custom_opcodes = custom
 		set_member_access(member_config)
+		set_iterator_config(iterator_config)
 
 	# 成员函数式设置：配置入口不随新配置项增长。
 	func set_member_access(member_config:MemberAccessConfig = null) -> void:
@@ -82,6 +91,11 @@ class Compiler extends "res://addons/stope/ast_visitor.gd".ASTVisitor:
 		if member_config != null:
 			member_access.mode = member_config.mode
 			member_access.prefix = member_config.prefix
+
+	func set_iterator_config(iterator_config:IteratorConfig = null) -> void:
+		iterator = IteratorConfig.new()
+		if iterator_config != null:
+			iterator.prefix = iterator_config.prefix
 
 	func set_custom_opcodes(custom:Opcode.CustomOpcodeConfig) -> void:
 		custom_opcodes = custom
@@ -279,6 +293,7 @@ class Compiler extends "res://addons/stope/ast_visitor.gd".ASTVisitor:
 		for i in range(len(scope_stack) - 1, -1, -1):
 			var sc:Scope = scope_stack[i]
 			if sc is BlockScope: _splice_defers(sc)
+			elif sc is WhileScope: prog.opcodes.append_array(sc.exit_cleanup)
 		for e in s.exprs: visit(e)
 		_emit_op(Op.Return); _emit_index(len(s.exprs))
 		prog.max_return_num = maxi(prog.max_return_num, len(s.exprs))
@@ -417,6 +432,7 @@ class Compiler extends "res://addons/stope/ast_visitor.gd".ASTVisitor:
 		if not body_term:	# 体终止（return/break/continue 收尾）则回跳是死代码
 			_emit_op(Op.GoTo); _emit_index(ws.start_index)
 		for pos in ws.break_indices: _patch_index(pos, _code_size())
+		for pos in ws.continue_indices: _patch_index(pos, ws.start_index)
 		# [纠正 4] 条件可省。无条件（含折叠为真的常量条件）时必须跳过回填，
 		# 否则会把第 0 条指令改成跳转目标。
 		if case_goto_end_pos >= 0: _patch_index(case_goto_end_pos, _code_size())
@@ -424,6 +440,106 @@ class Compiler extends "res://addons/stope/ast_visitor.gd".ASTVisitor:
 		# break 的真死循环才永不退出。
 		stmt_terminates = (s.cond == null or (cond_const and truth)) and not body_saw_break
 		_pop_scope()
+	# ==================== OQ-13：for 语句降级 ====================
+	func _ensure_implicit_export(name:String) -> int:
+		var fs:FileScope = _file_scope()
+		if fs.id_map.has(name): return fs.id_map[name]
+		var idx:int = var_alloc.new_unique_var(name)
+		_declare_exported(name, idx, true)
+		return idx
+
+	func _emit_pushed_slot(idx:int) -> void:
+		_emit_op(Op.PushValue); _emit_index(idx); stack_size_mgr.inc()
+
+	func _emit_host_call(callee:int, args:Array[int]) -> void:
+		_emit_pushed_slot(callee)
+		for arg in args: _emit_pushed_slot(arg)
+		_emit_op(Op.Call); _emit_index(len(args)); stack_size_mgr.dec(len(args))
+
+	func _make_cleanup_ops(callee:int, iter_idx:int) -> Array[int]:
+		var ops:Array[int] = []
+		ops.append(Op.PushValue); ops.append(callee)
+		ops.append(Op.PushValue); ops.append(iter_idx)
+		ops.append(Op.Call); ops.append(1)
+		ops.append(Op.Pop)
+		return ops
+
+	func on_visit_for_stmt(s:Ast.ForStmt) -> void:
+		var ws:WhileScope = _push_while_scope()
+		var wrapper:BlockScope = _push_block_scope()
+		var iter_idx:int = -1
+		var slots:Dictionary = {}
+		if s.kind == Ast.ForKind.In:
+			var p:String = iterator.prefix
+			for tail in ['create', 'at_end', 'value', 'next', 'delete']:
+				slots[tail] = _ensure_implicit_export(p + tail)
+			iter_idx = var_alloc.new_var()	# 内部槽，不进 id_map
+			_emit_op(Op.PushId); _emit_index(iter_idx); stack_size_mgr.inc()
+			_emit_host_call(slots['create'], [])
+			_emit_op(Op.Assign); stack_size_mgr.dec(2)
+			ws.exit_cleanup = _make_cleanup_ops(slots['delete'], iter_idx)
+		elif s.init != null:
+			visit(s.init)
+
+		ws.start_index = _code_size()
+		var cond_pos:int = -1
+		if s.kind == Ast.ForKind.In:
+			_emit_host_call(slots['at_end'], [iter_idx])
+			_emit_op(Op.Not)	# at_end 真 = 耗尽；If 是假才跳
+			_emit_op(Op.If); stack_size_mgr.dec()
+			cond_pos = _emit_placeholder()
+		elif s.cond != null:
+			visit(s.cond)
+			_emit_op(Op.If); stack_size_mgr.dec()
+			cond_pos = _emit_placeholder()
+
+		var saved_saw_break:bool = saw_break
+		saw_break = false
+		if s.kind == Ast.ForKind.In:
+			var bs:BlockScope = _push_block_scope()
+			var var_idx:int = var_alloc.new_var()
+			if bs.id_map.has(s.ident):
+				error(s.line, str("duplicate declaration of '", s.ident, "'. "))
+				var_alloc.free_var(var_idx)
+				var_idx = -1
+			else:
+				_declare_local(bs, s.ident, var_idx)
+				_emit_op(Op.PushId); _emit_index(var_idx); stack_size_mgr.inc()
+				_emit_host_call(slots['value'], [iter_idx])
+				_emit_op(Op.Assign); stack_size_mgr.dec(2)
+			visit(s.prog)
+			if not stmt_terminates: _splice_defers(bs)
+			bs.defers.clear()
+			_pop_scope()
+			for idx in bs.id_map.values(): var_alloc.free_var(idx)
+		else:
+			_visit_body_as_block(s.prog)
+		var body_term:bool = stmt_terminates
+		var body_saw_break:bool = saw_break
+		saw_break = saved_saw_break
+
+		var emit_step:bool = not body_term or not ws.continue_indices.is_empty()
+		var step_start:int = _code_size()
+		if emit_step:
+			if s.kind == Ast.ForKind.In:
+				_emit_host_call(slots['next'], [iter_idx])
+				_emit_op(Op.Pop); stack_size_mgr.dec()
+			elif s.step != null:
+				visit(s.step)
+			_emit_op(Op.GoTo); _emit_index(ws.start_index)
+		for pos in ws.continue_indices: _patch_index(pos, step_start if emit_step else ws.start_index)
+
+		var loop_end:int = _code_size()
+		prog.opcodes.append_array(ws.exit_cleanup)
+		for pos in ws.break_indices: _patch_index(pos, loop_end)
+		if cond_pos >= 0: _patch_index(cond_pos, loop_end)
+
+		stmt_terminates = s.kind == Ast.ForKind.Classic and s.cond == null and not body_saw_break
+		_pop_scope()	# wrapper
+		for idx in wrapper.id_map.values(): var_alloc.free_var(idx)
+		if iter_idx >= 0: var_alloc.free_var(iter_idx)
+		_pop_scope()	# WhileScope
+
 	func on_visit_assign_stmt(s:Ast.AssignStmt) -> void:
 		if s.left_expr.node_type == Ast.NodeType.IdentExpr:
 			# 赋值左端的裸标识符要压【槽位】而不是值，否则 Assign 无处可存。
@@ -501,7 +617,8 @@ class Compiler extends "res://addons/stope/ast_visitor.gd".ASTVisitor:
 			return
 		for i in range(len(scope_stack) - 1, wi, -1):
 			if scope_stack[i] is BlockScope: _splice_defers(scope_stack[i])
-		_emit_op(Op.GoTo); _emit_index(scope_stack[wi].start_index)
+		_emit_op(Op.GoTo)
+		scope_stack[wi].continue_indices.append(_emit_placeholder())
 		stmt_terminates = true
 	# defer：纯编译期登记，defer 语句位置零指令。载荷在退出点才编译（每个退出点
 	# 各编译一次——If/GoTo 操作数是绝对下标，编译一次再拷贝会破坏跳转目标）。
@@ -768,7 +885,9 @@ class FileScope extends BlockScope:
 # 循环作用域：不参与名字查找（_find_ident_host 只认 BlockScope）
 class WhileScope extends Scope:
 	var start_index:int = 0				# continue 跳回这里（循环开头）
-	var break_indices:Array[int] = []	# 待回填的 break 跳转目标（code 中的操作数位置）
+	var break_indices:Array[int] = []
+	var continue_indices:Array[int] = []	# OQ-13：continue 占位，末尾回填 step / next
+	var exit_cleanup:Array[int] = []		# OQ-13：整环退出清理原始指令片段	# 待回填的 break 跳转目标（code 中的操作数位置）
 	func _init() -> void: type = 'while'
 
 # 变量分配器：所有变量统一编号；块结束时索引进入回收堆复用。

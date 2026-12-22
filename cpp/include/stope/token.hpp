@@ -67,7 +67,11 @@ enum class TokenType {
   ModAssign,  // %=
   IDivAssign, // /i=
   PowAssign,  // ^=
-};  // 共 56 个
+
+  // for 循环（OQ-13）。追加在末尾，不重排存量编号。
+  For,  // for
+  In,   // in
+};  // 共 58 个
 
 union NumberValue {
   long long integer;

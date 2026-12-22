@@ -53,6 +53,7 @@ class NodeType(IntEnum):
     CustomOpcodeExpr = 28
     MemberExpr = 29
     CompoundAssignStmt = 30  # OQ-14
+    ForStmt = 31  # OQ-13
 
 
 class Precedence:
@@ -356,6 +357,30 @@ class CompoundAssignStmt(Stmt):
         return "%s%s = %s;\n" % (_indent(level), _e(self.left_expr), _e(self.right_expr))
 
 
+class ForKind:
+    Classic = 0
+    In = 1
+
+
+class ForStmt(Stmt):
+    """OQ-13：for 语句中性节点；前两种写法在 Parser 折成 WhileStmt。"""
+    __slots__ = ("kind", "init", "cond", "step", "ident", "expr", "prog")
+
+    def __init__(self, line: int = -1):
+        super().__init__(line)
+        self.node_type = NodeType.ForStmt
+        self.kind = ForKind.Classic
+        self.init = None
+        self.cond = None
+        self.step = None
+        self.ident = ""
+        self.expr = None
+        self.prog = Prog()
+
+    def to_str(self, level: int = 0) -> str:
+        return "%sfor ... %s" % (_indent(level), self.prog.to_str(level))
+
+
 class BreakStmt(Stmt):
     __slots__ = ()
 
@@ -655,6 +680,11 @@ def shape_stmt(s) -> str:
         return "Assign(%s, %s)" % (shape_expr(s.left_expr), shape_expr(s.right_expr))
     if t == NodeType.CompoundAssignStmt:
         return "CompAssign(%s, %s, %s)" % (type_name(s.op), shape_expr(s.left_expr), shape_expr(s.right_expr))
+    if t == NodeType.ForStmt:
+        if s.kind == ForKind.In:
+            return "ForIn(%s, %s){%s}" % (esc(s.ident), shape_expr(s.expr), shape_prog(s.prog))
+        return "For(%s; %s; %s){%s}" % (
+            shape_stmt(s.init), shape_expr(s.cond), shape_stmt(s.step), shape_prog(s.prog))
     if t == NodeType.BreakStmt:
         return "Break"
     if t == NodeType.ContinueStmt:

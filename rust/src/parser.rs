@@ -124,10 +124,11 @@ impl Parser {
             TokenType::LBrace => self.parse_block_stmt(depth),
             TokenType::If => self.parse_if_stmt(depth),
             TokenType::While => self.parse_while_stmt(depth),
+            TokenType::For => self.parse_for_stmt(depth),
             TokenType::Break => self.parse_break_stmt(),
             TokenType::Continue => self.parse_continue_stmt(),
             TokenType::Defer => self.parse_defer_stmt(depth),
-            _ => self.parse_expr_or_assign_stmt(depth), // 表达式语句或赋值语句
+            _ => self.parse_expr_or_assign_stmt(depth, true), // 表达式语句或赋值语句
         }
     }
 
@@ -443,6 +444,83 @@ impl Parser {
         Some(Stmt::While { line, cond, prog })
     }
 
+    fn parse_for_stmt(&mut self, depth: i32) -> Option<Stmt> {
+        if self.aborted {
+            return None;
+        }
+        let line = self.cur_token.line;
+        let mut kind = ast::ForKind::Classic;
+        let mut init = None;
+        let mut cond = None;
+        let mut step = None;
+        let mut ident = String::new();
+        let mut expr = None;
+        let mut three_part = false;
+        self.next_token(); // 跳过 for
+
+        if self.cur_token.type_ == TokenType::Ident && self.peek_token.type_ == TokenType::In {
+            kind = ast::ForKind::In;
+            ident = self.cur_token.parsed.clone();
+            self.next_token(); // 到 in
+            self.next_token(); // 到 expr 起点
+            expr = self.parse_expr(ast::precedence::LOWEST, depth).map(Box::new);
+            self.next_token(); // 到 {
+        } else if self.cur_token.type_ == TokenType::LBrace {
+            // for { }
+        } else if self.cur_token.type_ == TokenType::Let {
+            init = self.parse_let_stmt(depth).map(Box::new);
+            if self.cur_token.type_ == TokenType::Semi {
+                self.next_token();
+            }
+            three_part = true;
+        } else if self.cur_token.type_ == TokenType::Semi {
+            self.next_token();
+            three_part = true;
+        } else {
+            let first = self.parse_expr(ast::precedence::LOWEST, depth)?;
+            self.next_token(); // 到分隔符
+            if self.cur_token.type_ == TokenType::Semi {
+                let l = first.line();
+                init = Some(Box::new(Stmt::ExprStmt { line: l, expr: Box::new(first) }));
+                self.next_token();
+                three_part = true;
+            } else {
+                cond = Some(Box::new(first));
+            }
+        }
+        if three_part {
+            if self.cur_token.type_ != TokenType::Semi {
+                cond = self.parse_expr(ast::precedence::LOWEST, depth).map(Box::new);
+            }
+            self.next_token(); // 到第二个 ; 或 {
+            if self.cur_token.type_ == TokenType::Semi {
+                self.next_token();
+            }
+            if self.cur_token.type_ != TokenType::LBrace {
+                step = self.parse_expr_or_assign_stmt(depth, false).map(Box::new);
+            }
+        }
+
+        if self.cur_token.type_ != TokenType::LBrace {
+            let l = self.cur_token.line;
+            self.error(l, "expected \"{\" in for statement. ");
+            return Some(Stmt::For { line, kind, init, cond, step, ident, expr, prog: Prog::new(-1) });
+        }
+        self.next_token(); // 跳过 {
+        let mut prog = Prog::new(-1);
+        self.parse_prog(&mut prog, false, depth + 1);
+        if self.cur_token.type_ != TokenType::RBrace {
+            let l = self.cur_token.line;
+            self.error(l, "expected \"}\" at end of for statement. ");
+            return Some(Stmt::For { line, kind, init, cond, step, ident, expr, prog });
+        }
+        self.next_token();
+        if !three_part && kind == ast::ForKind::Classic {
+            return Some(Stmt::While { line, cond, prog });
+        }
+        Some(Stmt::For { line, kind, init, cond, step, ident, expr, prog })
+    }
+
     fn parse_break_stmt(&mut self) -> Option<Stmt> {
         let line = self.cur_token.line;
         self.next_token(); // 跳过 break
@@ -473,11 +551,13 @@ impl Parser {
                    TokenType::PowAssign)
     }
 
-    fn parse_expr_or_assign_stmt(&mut self, depth: i32) -> Option<Stmt> {
+    fn parse_expr_or_assign_stmt(&mut self, depth: i32, expect_semi: bool) -> Option<Stmt> {
         let left_expr = self.parse_expr(ast::precedence::LOWEST, depth)?;
-        self.next_token(); // 到达 = 或 ;
+        self.next_token(); // 到达 = / 复合赋值 / 分隔符
         if self.cur_token.type_ == TokenType::Semi {
-            self.next_token(); // 跳过 ;
+            if expect_semi {
+                self.next_token(); // 跳过 ;
+            }
             let line = left_expr.line();
             return Some(Stmt::ExprStmt { line, expr: Box::new(left_expr) });
         } else if self.cur_token.type_ == TokenType::Assign {
@@ -486,12 +566,14 @@ impl Parser {
             let right = self
                 .parse_expr(ast::precedence::LOWEST, depth)
                 .unwrap_or(Expr::Err(-1));
-            self.next_token(); // 到达 ;
-            if self.cur_token.type_ != TokenType::Semi {
-                let l = self.cur_token.line;
-                self.error(l, "expected \";\" at end of assign statement. ");
+            self.next_token(); // 到达 ; 或 {
+            if expect_semi {
+                if self.cur_token.type_ != TokenType::Semi {
+                    let l = self.cur_token.line;
+                    self.error(l, "expected \";\" at end of assign statement. ");
+                }
+                self.next_token();
             }
-            self.next_token();
             return Some(Stmt::Assign { line, left: Box::new(left_expr), right: Box::new(right) });
         }
         let l = self.cur_token.line;
@@ -502,15 +584,22 @@ impl Parser {
             let right = self
                 .parse_expr(ast::precedence::LOWEST, depth)
                 .unwrap_or(Expr::Err(-1));
-            self.next_token();
-            if self.cur_token.type_ != TokenType::Semi {
-                let l = self.cur_token.line;
-                self.error(l, "expected \";\" at end of compound assign statement. ");
+            self.next_token(); // 到达 ; 或 {
+            if expect_semi {
+                if self.cur_token.type_ != TokenType::Semi {
+                    let l = self.cur_token.line;
+                    self.error(l, "expected \";\" at end of compound assign statement. ");
+                }
+                self.next_token();
             }
-            self.next_token();
             return Some(Stmt::CompoundAssign { line, op, left: Box::new(left_expr), right: Box::new(right) });
         }
-        self.error(l, "expected \";\" or \"=\". ");
+        if !expect_semi && self.cur_token.type_ == TokenType::LBrace {
+            // 三段式 step 的裸表达式，后面直接接 {
+        } else {
+            self.error(l, if expect_semi { "expected \";\" or \"=\". " }
+                         else { "expected \"{\" at end of for step. " });
+        }
         // 不推进：当前 token 不是合法的语句边界，留给下一轮语句解析。
         let line = left_expr.line();
         Some(Stmt::ExprStmt { line, expr: Box::new(left_expr) })

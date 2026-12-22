@@ -514,6 +514,150 @@ static void runLoadCases() {
   state.Clear();
 }
 
+// ==================== V-43… 循环清理与 for-in 端到端（OQ-13）====================
+// 用一个极小的宿主迭代器提供五个 __iter:* 函数：数据固定在静态数组里，
+// delete / next 的次数写回同名导出变量，便于断言三种出口都清理到位。
+static const int64_t kIterItems[] = {10, 20, 30};
+static int g_iterCursor = 0;
+static int g_iterNexts = 0;
+static int g_iterDeletes = 0;
+
+static int exportSlot(BasicVM::State& s, const std::u16string& name) {
+  auto it = s.program->exports.find(name);
+  return it == s.program->exports.end() ? -1 : it->second;
+}
+
+static void setHostFn(BasicVM::State& s, const std::u16string& name,
+                      BasicVM::HostFunction fn) {
+  int idx = exportSlot(s, name);
+  if (idx < 0)
+    return;
+  auto& v = s.variables[idx];
+  v.type = BasicVM::Value::Type::HostFunction;
+  v.data.hostFuncPtr = fn;
+}
+
+static void iterCreate(BasicVM::State&, std::span<const BasicVM::Value>,
+                       BasicVM::Value& out) {
+  g_iterCursor = 0;
+  g_iterNexts = 0;
+  g_iterDeletes = 0;
+  out.type = BasicVM::Value::Type::Integer;
+  out.data.integer = 0;  // 句柄：这里就是游标
+}
+static void iterAtEnd(BasicVM::State&, std::span<const BasicVM::Value>,
+                      BasicVM::Value& out) {
+  out.type = BasicVM::Value::Type::Integer;
+  out.data.integer = g_iterCursor >= 3 ? 1 : 0;
+}
+static void iterValue(BasicVM::State&, std::span<const BasicVM::Value>,
+                      BasicVM::Value& out) {
+  out.type = BasicVM::Value::Type::Integer;
+  out.data.integer = kIterItems[g_iterCursor];
+}
+static void iterNext(BasicVM::State& s, std::span<const BasicVM::Value>,
+                     BasicVM::Value& out) {
+  ++g_iterCursor;
+  ++g_iterNexts;
+  int idx = exportSlot(s, u"nexts");
+  if (idx >= 0)
+    s.variables[idx].data.integer = g_iterNexts;
+  out.type = BasicVM::Value::Type::Null;
+  out.data.data = 0;
+}
+static void iterDelete(BasicVM::State& s, std::span<const BasicVM::Value>,
+                       BasicVM::Value& out) {
+  ++g_iterDeletes;
+  int idx = exportSlot(s, u"deleted");
+  if (idx >= 0)
+    s.variables[idx].data.integer = g_iterDeletes;
+  out.type = BasicVM::Value::Type::Null;
+  out.data.data = 0;
+}
+
+static void setupIterHosts(BasicVM::State& s) {
+  setHostFn(s, u"__iter:create", iterCreate);
+  setHostFn(s, u"__iter:at_end", iterAtEnd);
+  setHostFn(s, u"__iter:value", iterValue);
+  setHostFn(s, u"__iter:next", iterNext);
+  setHostFn(s, u"__iter:delete", iterDelete);
+  for (auto name : {u"deleted", u"nexts"}) {
+    int idx = exportSlot(s, std::u16string(name));
+    if (idx >= 0) {
+      s.variables[idx].type = BasicVM::Value::Type::Integer;
+      s.variables[idx].data.integer = 0;
+    }
+  }
+}
+
+static void runForVmTests() {
+  section("V-43… for 循环与退出清理");
+  auto retIntAt = [](const VmResult& r, size_t i) -> int64_t {
+    return i < r.returns.size() &&
+                   r.returns[i].type == BasicVM::Value::Type::Integer
+               ? r.returns[i].data.integer
+               : -1;
+  };
+
+  {  // V-43 正常跑完：三轮 value + 三次 next + 一次 delete
+    VmResult r;
+    runSrc(u"export deleted; export nexts; let sum = 0; "
+           u"for x in xs { sum += x; } return sum, deleted, nexts;",
+           r, setupIterHosts);
+    if (healthy(r, "V-43")) {
+      check(retIntAt(r, 0) == 60, "V-43", "sum == 60", vmDetail(r));
+      check(retIntAt(r, 1) == 1, "V-43", "delete once", vmDetail(r));
+      check(retIntAt(r, 2) == 3, "V-43", "next three times", vmDetail(r));
+    }
+  }
+  {  // V-44 break：跳到 loopEnd，delete 仍执行一次
+    VmResult r;
+    runSrc(u"export deleted; export nexts; let sum = 0; "
+           u"for x in xs { sum += x; if x == 20 { break; } } "
+           u"return sum, deleted, nexts;",
+           r, setupIterHosts);
+    if (healthy(r, "V-44")) {
+      check(retIntAt(r, 0) == 30, "V-44", "sum == 30", vmDetail(r));
+      check(retIntAt(r, 1) == 1, "V-44", "break still deletes", vmDetail(r));
+      check(retIntAt(r, 2) == 1, "V-44", "next called once", vmDetail(r));
+    }
+  }
+  {  // V-45 continue：跳到 next，delete 仍在正常结束时执行
+    VmResult r;
+    runSrc(u"export deleted; export nexts; let sum = 0; "
+           u"for x in xs { if x == 20 { continue; } sum += x; } "
+           u"return sum, deleted, nexts;",
+           r, setupIterHosts);
+    if (healthy(r, "V-45")) {
+      check(retIntAt(r, 0) == 40, "V-45", "sum == 40", vmDetail(r));
+      check(retIntAt(r, 1) == 1, "V-45", "delete once", vmDetail(r));
+      check(retIntAt(r, 2) == 3, "V-45", "continue still advances", vmDetail(r));
+    }
+  }
+  {  // V-46 return：结算链内补 delete，且 delete 先于返回值求值
+    VmResult r;
+    runSrc(u"export deleted; export nexts; "
+           u"for x in xs { return x, deleted; }",
+           r, setupIterHosts);
+    if (healthy(r, "V-46")) {
+      check(retIntAt(r, 0) == 10, "V-46", "return x == 10", vmDetail(r));
+      check(retIntAt(r, 1) == 1, "V-46", "return sees deleted == 1", vmDetail(r));
+    }
+  }
+  {  // V-47 三段式 continue 必须先走 step；n>10 的 break 防止缺陷时死循环
+    VmResult r;
+    runSrc(u"let s = 0; let n = 0; "
+           u"for let i = 0; i < 3; i += 1 { "
+           u"n += 1; if n > 10 { break; } if i == 1 { continue; } s += i; } "
+           u"return s, n;",
+           r);
+    if (healthy(r, "V-47")) {
+      check(retIntAt(r, 0) == 2, "V-47", "s == 2 (i=1 skipped)", vmDetail(r));
+      check(retIntAt(r, 1) == 3, "V-47", "three iterations", vmDetail(r));
+    }
+  }
+}
+
 void runVmTests() {
   runReturnCases();
   runAtCases();
@@ -524,6 +668,7 @@ void runVmTests() {
   runDeferCases();
   runReadValueCases();
   runLoadCases();
+  runForVmTests();
 }
 
 }  // namespace Test

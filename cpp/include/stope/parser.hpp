@@ -61,6 +61,7 @@ struct Parser {
   // "if" expr "{" prog "}" ("elif" expr "{" prog "}")* ("else" "{" prog "}")?
   AST::IfStmt* parseIfStmt(int depth);
   AST::WhileStmt* parseWhileStmt(int depth);
+  AST::Stmt* parseForStmt(int depth);
   AST::BreakStmt* parseBreakStmt(int depth);
   AST::ContinueStmt* parseContinueStmt(int depth);
   // "defer" stmt —— 载荷是一条完整语句。直接嵌套（defer defer X）合法：
@@ -71,6 +72,8 @@ struct Parser {
   AST::Stmt* parseStmtDispatch(int depth);
 
   AST::Stmt* parseExprOrAssignStmt(int depth);
+  // expectSemi=false 供 for 的 step 使用：解析到 `{` 即止，不吞分号。
+  AST::Stmt* parseExprOrAssignStmt(int depth, bool expectSemi);
   OpPrecedence curPrecedence();
   OpPrecedence peekPrecedence();
   // 常量折叠的单一入口。挂在 parseUnaryOpExpr / parseBinaryOpExpr 的构造末尾

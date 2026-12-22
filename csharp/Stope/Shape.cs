@@ -98,6 +98,14 @@ public static class Shape
                 var n = (CompoundAssignStmt)s;
                 return "CompAssign(" + n.Op + ", " + Expr(n.LeftExpr) + ", " + Expr(n.RightExpr) + ")";
             }
+            case AstNodeType.ForStmt:
+            {
+                var n = (ForStmt)s;
+                if (n.Kind == ForKind.In)
+                    return "ForIn(" + n.Ident + ", " + Expr(n.Expr) + "){" + Prog(n.Prog) + "}";
+                return "For(" + Stmt(n.Init) + "; " + Expr(n.Cond) + "; " + Stmt(n.Step) +
+                       "){" + Prog(n.Prog) + "}";
+            }
             case AstNodeType.BreakStmt:
                 return "Break";
             case AstNodeType.ContinueStmt:

@@ -24,7 +24,7 @@ public static class ParserTests
             rep.AddFail("语法", "golden.txt 一条都没读到");
             return;
         }
-        rep.CheckInt("golden.txt", "用例数", 239, cases.Count);
+        rep.CheckInt("golden.txt", "用例数", 249, cases.Count);
         foreach (var rec in cases)
         {
             string id = rec.GetValueOrDefault("ID", "");

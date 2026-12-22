@@ -29,8 +29,8 @@ golden 驱动的测试直接读 `../gdscript/test/data/`（相对 `rust/` 的位
 
 | 数据文件            | 条数 | 覆盖                                   |
 |---------------------|------|----------------------------------------|
-| `golden_lex.txt`    | 147  | 词法（TOKS / LEXEMES / ERRN / ERRS）   |
-| `golden.txt`        | 201  | 语法形状 + 编译产物（含 FOLD / PRE）   |
+| `golden_lex.txt`    | 170  | 词法（TOKS / LEXEMES / ERRN / ERRS）   |
+| `golden.txt`        | 249  | 语法形状 + 编译产物（含 FOLD / PRE）   |
 | `golden_binarr.txt` | 86   | 二进制数组解析 + 折叠矩阵              |
 | `golden_stml.txt`   | 126  | STML 词法 / 语法                       |
 | `golden_disasm.txt` | 12   | 反汇编（含 raw 指令流与撞号 warning）  |

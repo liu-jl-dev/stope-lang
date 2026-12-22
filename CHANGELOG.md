@@ -70,6 +70,13 @@ python tools/check_version.py 0.2.0    # 发版前预检：与期望值比较
   ref 原样留在栈上——这是纯展开做不到的。Identifier 读槽、Handle 调 `HandleDeref`；
   Zig / Java 的参考 VM 无 Handle 宿主开口，`Load` 仅支持 Identifier 左值。自定义指令起点
   随之从 33 后移到 34（`kFirstCustomOpcode = Opcode::Load + 1`）。
+- **`for` 循环四种写法（十份同步，OQ-13）**：`for { }` / `for expr { }` 是 `while` 的语法别名；
+  `for init; cond; step { }` 与 `for ident in expr { }` 产中性 `ForStmt`，Compiler 降级。
+  三段式 `init` 可为 `let` 或表达式、`cond` 可省视为 true、`step` 可省，`init` 作用域限包装块；
+  for-in 只支持单标识符，前缀做成 `IteratorConfig`（默认 `__iter:`），五个宿主函数按隐式导出，
+  迭代器用内部槽不进 `idMap`。`WhileScope` 加 `continueTarget` / `exitCleanup`：正常结束与
+  `break` 汇 loopEnd、`continue` 汇 step/next、`return` 在作用域结算链补发 delete。
+  **不改 VM、不加指令**，`kFirstCustomOpcode` 仍为 34。契约见 `docs/zh-cn/for-loop.md`。
 - **`HandleDeref` 第四个宿主开口补齐七份**：Python / Node.js / C# / GDScript / Rust / Lua /
   Go 此前只有三个开口，本次补齐（默认原样返回，与 C++ 一致），抹平 OQ-11 留下的落地差异。
   这七份的 `Load` 因此支持对象成员等宿主 Handle 左值。
@@ -78,6 +85,8 @@ python tools/check_version.py 0.2.0    # 发版前预检：与期望值比较
 
 - 内置指令数 33 → 34，自定义指令起始编号 33 → 34。已注册自定义指令若硬编码了 33，需要
   改为 34 或改用 `kFirstCustomOpcode`；旧代码不含七个复合赋值字符序列，词法上无兼容问题。
+- `for` / `in` 成为关键字。旧脚本里把它们当变量名 / 函数名会解析失败（0.x 次版本兼容承诺内）；
+  未使用这两个名字的旧代码与产物不受影响。
 
 ### 标准与测试
 
@@ -85,6 +94,10 @@ python tools/check_version.py 0.2.0    # 发版前预检：与期望值比较
   LEX-CA-01…LEX-CA-09 九条（总数 164）；SHAPE 显示中性节点 `CompAssign(op, left, right)`，
   OUT 才是降级产物。跨实现契约见 `docs/zh-cn/compound-assign.md`，设计取舍见
   `open-questions.md` OQ-14。
+- 共享 `golden.txt` 新增 FR-01…FR-10 十条 for 循环用例（总数 249），`golden_lex.txt` 新增
+  LEX-FR-01…LEX-FR-06 六条（总数 170）；两种别名复用 `While` 形状，三段式与 for-in 的
+  SHAPE 是中性 `For` / `ForIn`，OUT 才是降级产物。跨实现契约见 `docs/zh-cn/for-loop.md`，
+  设计取舍见 `open-questions.md` OQ-13。
 
 ## [0.6.0] - 2026-12-17
 

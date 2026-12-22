@@ -116,6 +116,8 @@ class Parser:
 			return parse_if_stmt(depth)
 		elif cur_token.type == TokenType.While:
 			return parse_while_stmt(depth)
+		elif cur_token.type == TokenType.For:
+			return parse_for_stmt(depth)
 		elif cur_token.type == TokenType.Break:
 			return parse_break_stmt(depth)
 		elif cur_token.type == TokenType.Continue:
@@ -310,6 +312,68 @@ class Parser:
 		next_token()
 		return stmt
 
+	func parse_for_stmt(depth:int) -> Ast.Stmt:
+		if _aborted: return null
+		var line:int = cur_token.line
+		var stmt := Ast.ForStmt.new(line)
+		next_token()	# 跳过 for
+		var three_part:bool = false
+
+		if cur_token.type == TokenType.Ident and peek_token.type == TokenType.In:
+			stmt.kind = Ast.ForKind.In
+			stmt.ident = cur_token.parsed
+			next_token()	# 到 in
+			next_token()	# 到 expr 起点
+			stmt.expr = parse_expr(Ast.Precedence.Lowest, depth)
+			next_token()	# 到 {
+		else:
+			stmt.kind = Ast.ForKind.Classic
+			if cur_token.type == TokenType.LBrace:
+				pass
+			elif cur_token.type == TokenType.Let:
+				stmt.init = parse_let_stmt(depth)
+				if cur_token.type == TokenType.Semi: next_token()
+				three_part = true
+			elif cur_token.type == TokenType.Semi:
+				next_token()
+				three_part = true
+			else:
+				var first = parse_expr(Ast.Precedence.Lowest, depth)
+				if first == null: return null
+				next_token()
+				if cur_token.type == TokenType.Semi:
+					var s := Ast.ExprStmt.new(first.line)
+					s.expr = first
+					stmt.init = s
+					next_token()
+					three_part = true
+				else:
+					stmt.cond = first
+			if three_part:
+				if cur_token.type != TokenType.Semi:
+					stmt.cond = parse_expr(Ast.Precedence.Lowest, depth)
+				next_token()
+				if cur_token.type == TokenType.Semi: next_token()
+				if cur_token.type != TokenType.LBrace:
+					stmt.step = parse_expr_or_assign_stmt(depth, false)
+
+		if cur_token.type != TokenType.LBrace:
+			error(cur_token.line, 'expected "{" in for statement. ')
+			return stmt
+		next_token()
+		stmt.prog = Ast.Prog.new()
+		parse_prog(stmt.prog, false, depth + 1)
+		if cur_token.type != TokenType.RBrace:
+			error(cur_token.line, 'expected "}" at end of for statement. ')
+			return stmt
+		next_token()
+		if not three_part and stmt.kind == Ast.ForKind.Classic:
+			var w := Ast.WhileStmt.new(line)
+			w.cond = stmt.cond
+			w.prog = stmt.prog
+			return w
+		return stmt
+
 	# break_stmt : "break" ";"
 	func parse_break_stmt(_depth:int) -> Ast.BreakStmt:
 		var stmt := Ast.BreakStmt.new(cur_token.line)
@@ -334,13 +398,13 @@ class Parser:
 		return t in [TokenType.AddAssign, TokenType.SubAssign, TokenType.MulAssign,
 			TokenType.DivAssign, TokenType.ModAssign, TokenType.IDivAssign, TokenType.PowAssign]
 
-	func parse_expr_or_assign_stmt(depth:int) -> Ast.Stmt:
+	func parse_expr_or_assign_stmt(depth:int, expect_semi:bool = true) -> Ast.Stmt:
 		var left_expr = parse_expr(Ast.Precedence.Lowest, depth)
 		if left_expr == null:
 			return null
 		next_token()
 		if cur_token.type == TokenType.Semi:
-			next_token()
+			if expect_semi: next_token()
 			var s := Ast.ExprStmt.new(left_expr.line)
 			s.expr = left_expr
 			return s
@@ -350,9 +414,10 @@ class Parser:
 			a.left_expr = left_expr
 			a.right_expr = parse_expr(Ast.Precedence.Lowest, depth)
 			next_token()
-			if cur_token.type != TokenType.Semi:
-				error(cur_token.line, 'expected ";" at end of assign statement. ')
-			next_token()
+			if expect_semi:
+				if cur_token.type != TokenType.Semi:
+					error(cur_token.line, 'expected ";" at end of assign statement. ')
+				next_token()
 			return a
 		if _is_compound_assign(cur_token.type):
 			var op:int = cur_token.type
@@ -362,11 +427,15 @@ class Parser:
 			ca.left_expr = left_expr
 			ca.right_expr = parse_expr(Ast.Precedence.Lowest, depth)
 			next_token()
-			if cur_token.type != TokenType.Semi:
-				error(cur_token.line, 'expected ";" at end of compound assign statement. ')
-			next_token()
+			if expect_semi:
+				if cur_token.type != TokenType.Semi:
+					error(cur_token.line, 'expected ";" at end of compound assign statement. ')
+				next_token()
 			return ca
-		error(cur_token.line, 'expected ";" or "=". ')
+		if not expect_semi and cur_token.type == TokenType.LBrace:
+			pass
+		else:
+			error(cur_token.line, 'expected ";" or "=". ' if expect_semi else 'expected "{" at end of for step. ')
 		# 不推进：当前 token 不是合法的语句边界，留给下一轮语句解析。
 		var s2 := Ast.ExprStmt.new(left_expr.line)
 		s2.expr = left_expr

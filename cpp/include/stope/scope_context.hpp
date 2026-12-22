@@ -57,8 +57,15 @@ struct FileScope : BlockScope {
 
 // 循环作用域：不参与变量名查找（findIdentHost 只认 BlockScope）。
 struct WhileScope : Scope {
-  int startIndex = 0;             // continue 跳回这里（循环开头）
+  int startIndex = 0;             // 循环开头（条件判断处）
   std::vector<int> breakIndices;  // 待回填的 break 跳转目标（code 中的操作数位置）
+  // OQ-13：continue 不再直接写 startIndex，而是留占位、循环末尾统一回填到
+  // step / next 入口（普通 while 仍回填 startIndex，产物字节不变）。
+  std::vector<int> continueIndices;
+  // OQ-13：整环退出清理的原始指令片段（opcode + 操作数），为空表示无清理。
+  // for-in 是 __iter:delete(iter)；正常结束与 break 跳到片段入口，
+  // return 在作用域结算链里把它拼到当前位置。
+  std::vector<short> exitCleanup;
   WhileScope() : Scope(ScopeType::While) {}
 };
 
